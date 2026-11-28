@@ -27,5 +27,7 @@ int main(void){
     assert(pv_update_eligible(d,b,true,true,false)&&!pv_update_eligible(d,b,false,true,false));
     assert(pv_version_parse("v0.0.7-b5",&c));
     assert(pv_update_eligible(b,c,true,true,false)&&!pv_update_eligible(b,c,false,true,false));
+    assert(pv_version_parse("v0.0.7-b6",&d));
+    assert(pv_update_eligible(c,d,true,true,false)&&!pv_update_eligible(c,d,false,true,false));
     puts("Update policy tests passed");return 0;
 }

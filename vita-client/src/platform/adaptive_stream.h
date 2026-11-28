@@ -34,7 +34,7 @@ static inline unsigned pv_audio_adjust(unsigned base,unsigned current,bool starv
 }
 /* 10 ms per unit. A wider bounded margin absorbs burst arrivals without
  * immediately throwing away valid compressed frames. */
-#define PV_AUDIO_CLEAN_UNITS 6000u
+#define PV_AUDIO_CLEAN_UNITS 3000u /* reduce elevated target after 30 seconds of continuous audio */
 #define PV_AUDIO_DISCONTINUITY_US 250000u
 #define PV_WIFI_GRACE_MS 1800u
 static inline bool pv_audio_discontinuity(uint64_t last,uint64_t now){

@@ -28,6 +28,7 @@ option(PLUS_VITA_TEST_007_B2 "Package VitaPlus v0.0.7 B2 interruption recovery" 
 option(PLUS_VITA_TEST_007_B3 "Package VitaPlus v0.0.7 B3 audio continuity and PS5 discovery" OFF)
 option(PLUS_VITA_TEST_007_B4 "Package VitaPlus v0.0.7 B4 Portal AVC experiment" OFF)
 option(PLUS_VITA_TEST_007_B5 "Package VitaPlus v0.0.7 B5 Portal authorization diagnostics" OFF)
+option(PLUS_VITA_TEST_007_B6 "Package VitaPlus v0.0.7 B6 media recovery" OFF)
 set(PLUS_VITA_CURL_ROOT "" CACHE PATH "Isolated Vita libcurl built with Mbed TLS")
 set(PLUS_VITA_RELEASE_VERSION "v000" CACHE STRING "Distribution version (v000 or v002)")
 if(NOT PLUS_VITA_RELEASE_VERSION MATCHES "^(v000|v002)$")
@@ -208,6 +209,14 @@ if(PLUS_VITA_TEST_007_B5)
   set(VITA_VERSION "00.39")
   set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b5")
   set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B5")
+endif()
+if(PLUS_VITA_TEST_007_B6)
+  if(NOT PLUS_VITA_FINAL_007 OR PLUS_VITA_TEST_007_B1 OR PLUS_VITA_TEST_007_B2 OR PLUS_VITA_TEST_007_B3 OR PLUS_VITA_TEST_007_B4 OR PLUS_VITA_TEST_007_B5)
+    message(FATAL_ERROR "v0.0.7 B6 requires 0.0.7 profile without prior beta overrides")
+  endif()
+  set(VITA_VERSION "00.40")
+  set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b6")
+  set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B6")
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
   set(VITA_APP_NAME "Plus-Vita PS3 Test")
@@ -442,6 +451,27 @@ endif()
 string(REPLACE "${PLUS_VITA_TAKION_RCVBUF_OLD}" "${PLUS_VITA_TAKION_RCVBUF_NEW}"
   PLUS_VITA_TAKION_TEXT "${PLUS_VITA_TAKION_TEXT}")
 file(WRITE "${PLUS_VITA_TAKION_SOURCE}" "${PLUS_VITA_TAKION_TEXT}")
+# Backport chiaki-ng 727917c000: retired queue entries must never be reused
+# after the drop callback frees their payload.
+set(PLUS_VITA_REORDER_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/reorderqueue_vita.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PYLUX_ROOT}/lib/src/reorderqueue.c")
+file(READ "${PYLUX_ROOT}/lib/src/reorderqueue.c" PV_REORDER_TEXT)
+set(PV_REORDER_OLD [=[
+		queue->drop_cb(seq_num, entry->user, queue->drop_cb_user);
+
+	// reduce count if necessary]=])
+set(PV_REORDER_NEW [=[
+		queue->drop_cb(seq_num, entry->user, queue->drop_cb_user);
+	entry->set = false;
+	entry->user = NULL;
+
+	// reduce count if necessary]=])
+string(FIND "${PV_REORDER_TEXT}" "${PV_REORDER_OLD}" PV_REORDER_POS)
+if(PV_REORDER_POS EQUAL -1)
+  message(FATAL_ERROR "Pylux reorder drop backport point not found")
+endif()
+string(REPLACE "${PV_REORDER_OLD}" "${PV_REORDER_NEW}" PV_REORDER_TEXT "${PV_REORDER_TEXT}")
+file(WRITE "${PLUS_VITA_REORDER_SOURCE}" "${PV_REORDER_TEXT}")
 
 # Vita's pthread condition variables use CLOCK_REALTIME for absolute deadlines.
 # Requesting CLOCK_MONOTONIC is accepted by the compatibility layer but the
@@ -1220,7 +1250,7 @@ add_executable(${PROJECT_NAME}
   "${PYLUX_ROOT}/lib/src/cloudsession_ping.c"
   "${PLUS_VITA_CURL_HTTP_SOURCE}"
   "${PYLUX_ROOT}/lib/src/log.c"
-  "${PYLUX_ROOT}/lib/src/reorderqueue.c"
+  "${PLUS_VITA_REORDER_SOURCE}"
   "${PYLUX_ROOT}/lib/src/senkusha.c"
   "${PYLUX_ROOT}/lib/src/sock.c"
   src/platform/stoppipe_vita.c

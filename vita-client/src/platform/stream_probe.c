@@ -18,6 +18,8 @@
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/sysmem.h>
+#include "media_recovery.h"
 
 #include <chiaki/base64.h>
 #include <chiaki/audio.h>
@@ -130,6 +132,9 @@ typedef struct plus_vita_stream_probe_t
 	ChiakiCond cond;
 	PlusVitaStreamProbeState state;
 	bool closing;
+    ChiakiErrorCode terminal_error;
+    unsigned recovered_invalid_video, profile_switch_packets;
+    size_t au_peak_bytes, assembly_peak_bytes, queue_peak_bytes;
 	bool capture_only;
 	bool ps3_live;
 	uint8_t handshake_key[CHIAKI_HANDSHAKE_KEY_SIZE];
@@ -434,6 +439,44 @@ static bool probe_wire_next(ChiakiSeqNum16 previous, ChiakiSeqNum16 current)
 
 static ChiakiErrorCode probe_video_submit(PlusVitaStreamProbe *probe,
 	ProbeVideoAssembly *assembly);
+static ChiakiErrorCode probe_begin_video_recovery(PlusVitaStreamProbe *probe,ChiakiSeqNum16 start,ChiakiSeqNum16 end);
+/* Never submit a rejected AU or dependent frames after loss. Keep the
+ * existing recovery deadline, even if malformed packets keep arriving. */
+static ChiakiErrorCode probe_recover_video(PlusVitaStreamProbe *probe,ChiakiErrorCode err,ChiakiSeqNum16 frame){
+    if(!pv_media_recoverable(probe->video_decoded_frame,probe->capture_only,
+            err==CHIAKI_ERR_INVALID_DATA||err==CHIAKI_ERR_BUF_TOO_SMALL||err==CHIAKI_ERR_OVERFLOW))
+        return err;
+    probe->recovered_invalid_video++;
+    plus_vita_diagnostic_event("stream.video.rejected",(int)err);
+    while(probe->queue_count){
+        free(probe->queue[probe->queue_head].data);
+        memset(&probe->queue[probe->queue_head],0,sizeof(probe->queue[0]));
+        probe->queue_head=(probe->queue_head+1)%PROBE_QUEUE_MAX;
+        probe->queue_count--;
+    }
+    unsigned grace=probe->video_reorder.grace_us;
+    for(unsigned i=0;i<PLUS_VITA_VIDEO_REORDER_SLOTS;i++)probe_video_assembly_reset(&probe->video_assembly[i]);
+    memset(&probe->video_reorder,0,sizeof(probe->video_reorder));probe->video_reorder.grace_us=grace;
+    probe->recovery_output_pending=false;
+    if(!probe->awaiting_recovery_idr)
+        return probe_begin_video_recovery(probe,frame,frame);
+    return CHIAKI_ERR_SUCCESS;
+}
+static void probe_memory_sample(PlusVitaStreamProbe *probe){
+    SceKernelFreeMemorySizeInfo mem={.size=sizeof(mem)};
+    if(sceKernelGetFreeMemorySize(&mem)>=0){
+        if(mem.size_user>=0)plus_vita_diagnostic_event("video.memory_user_kib",mem.size_user/1024);
+        if(mem.size_cdram>=0)plus_vita_diagnostic_event("video.memory_cdram_kib",mem.size_cdram/1024);
+        if(mem.size_phycont>=0)plus_vita_diagnostic_event("video.memory_phycont_kib",mem.size_phycont/1024);
+    }
+    size_t queued=0,assembled=0;
+    for(unsigned i=0;i<PROBE_QUEUE_MAX;i++)queued+=probe->queue[i].size;
+    for(unsigned i=0;i<PLUS_VITA_VIDEO_REORDER_SLOTS;i++)assembled+=probe->video_assembly[i].stored_bytes;
+    if(queued>probe->queue_peak_bytes)probe->queue_peak_bytes=queued;
+    if(assembled>probe->assembly_peak_bytes)probe->assembly_peak_bytes=assembled;
+    plus_vita_diagnostic_event("video.queue_bytes",(int)queued);
+    plus_vita_diagnostic_event("video.assembly_bytes",(int)assembled);
+}
 
 /* Caller holds the same mutex as the receive callback. A timer in the main
  * loop also drains this window, so a missing packet cannot wait indefinitely.
@@ -484,7 +527,7 @@ static ChiakiErrorCode probe_video_drain(PlusVitaStreamProbe *probe, bool pressu
 		if(event.held_us > probe->reorder_held_max_us)
 			probe->reorder_held_max_us = event.held_us;
 		ChiakiErrorCode err = probe_video_submit(probe, assembly);
-		if(err != CHIAKI_ERR_SUCCESS) return err;
+		if(err != CHIAKI_ERR_SUCCESS) return probe_recover_video(probe,err,event.index);
 		pressure = false;
 	}
 }
@@ -513,8 +556,14 @@ static ChiakiErrorCode probe_video_packet(PlusVitaStreamProbe *probe,
 	{
 		if(!probe->capture_only && probe->reference_guard.started)
 		{
-			CHIAKI_LOGE(probe->log, "Stream probe LIVE_GUARD_REJECT: profile switch after IDR");
-			return CHIAKI_ERR_INVALID_DATA;
+			probe->profile_switch_packets++;
+            if(!probe->video_decoded_frame)return CHIAKI_ERR_INVALID_DATA;
+            if(!probe->awaiting_recovery_idr){
+                plus_vita_diagnostic_event("stream.video.profile_switch",(int)index);
+                return probe_recover_video(probe,CHIAKI_ERR_INVALID_DATA,packet->frame_index);
+            }
+            /* Never feed alternate profile SPS/PPS into this decoder. */
+            return CHIAKI_ERR_SUCCESS;
 		}
 		if(probe->capture_frames && !probe->capture_done) probe->capture_gap = probe->capture_done = true;
 		for(unsigned int i = 0; i < PLUS_VITA_VIDEO_REORDER_SLOTS; i++)
@@ -590,6 +639,7 @@ static ChiakiErrorCode probe_video_packet(PlusVitaStreamProbe *probe,
 	assembly->unit_data[packet->unit_index] = unit;
 	assembly->unit_size[packet->unit_index] = packet->data_size;
 	assembly->stored_bytes += packet->data_size;
+    if(assembly->stored_bytes>probe->assembly_peak_bytes)probe->assembly_peak_bytes=assembly->stored_bytes;
 	if(packet->unit_index < assembly->units_source)
 		assembly->units_received++;
 	else
@@ -706,6 +756,7 @@ static ChiakiErrorCode probe_video_submit(PlusVitaStreamProbe *probe,
 	}
 	if(!frame_size || frame_size > PROBE_FRAME_BYTES_MAX)
 		return CHIAKI_ERR_OVERFLOW;
+	if(frame_size>probe->au_peak_bytes)probe->au_peak_bytes=frame_size;
 	uint8_t *frame = malloc(frame_size + CHIAKI_VIDEO_BUFFER_PADDING_SIZE);
 	if(!frame)
 		return CHIAKI_ERR_MEMORY;
@@ -863,6 +914,9 @@ static ChiakiErrorCode probe_video_submit(PlusVitaStreamProbe *probe,
 			plus_vita_latency_span(&probe->latency.ready_to_enqueue,
 				assembly->ready_us, probe->queue[slot].enqueued_us);
 		probe->queue_count++;
+        size_t queued_bytes=0;
+        for(unsigned i=0;i<PROBE_QUEUE_MAX;i++)queued_bytes+=probe->queue[i].size;
+        if(queued_bytes>probe->queue_peak_bytes)probe->queue_peak_bytes=queued_bytes;
 		if(probe->queue_count > probe->queue_peak)
 			probe->queue_peak = probe->queue_count;
 		frame = NULL;
@@ -1404,7 +1458,8 @@ static void probe_takion_cb(ChiakiTakionEvent *event, void *user)
 				else
 					probe_log_startup_interrupted(probe->state);
 			}
-			probe->state = PROBE_FAILED;
+			if(!probe->closing){probe->terminal_error=CHIAKI_ERR_DISCONNECTED;plus_vita_diagnostic_event("stream.failure.transport",CHIAKI_ERR_DISCONNECTED);}
+            probe->state = PROBE_FAILED;
 		}
 		chiaki_cond_signal(&probe->cond);
 	}
@@ -1429,7 +1484,9 @@ static void probe_takion_cb(ChiakiTakionEvent *event, void *user)
 					probe_startup_failed(probe, PLUS_VITA_STREAM_STARTUP_MEDIA_DISCONNECTED);
 				else
 				{
-					probe->state = PROBE_FAILED;
+					probe->terminal_error=CHIAKI_ERR_DISCONNECTED;
+                    plus_vita_diagnostic_event("stream.failure.remote",CHIAKI_ERR_DISCONNECTED);
+                    probe->state = PROBE_FAILED;
 					chiaki_cond_signal(&probe->cond);
 				}
 			}
@@ -1460,6 +1517,8 @@ static void probe_takion_cb(ChiakiTakionEvent *event, void *user)
 				"Stream probe media decrypt failed: %d", (int)media_err);
 			if(!probe->video_decoded_frame && !probe->capture_frames)
 				plus_vita_diagnostic_stream_startup(PLUS_VITA_STREAM_STARTUP_MEDIA_DECRYPT_FAILED);
+            probe->terminal_error=media_err;
+            plus_vita_diagnostic_event("stream.failure.decrypt",(int)media_err);
 			probe->state = PROBE_FAILED;
 			chiaki_cond_signal(&probe->cond);
 			goto callback_done;
@@ -1473,6 +1532,7 @@ static void probe_takion_cb(ChiakiTakionEvent *event, void *user)
 					"Stream probe first video packet received: %lu bytes",
 					(unsigned long)event->av->data_size);
 			media_err = probe_video_packet(probe, event->av);
+            if(media_err!=CHIAKI_ERR_SUCCESS)media_err=probe_recover_video(probe,media_err,event->av->frame_index);
 		}
 		else if(!event->av->is_haptics)
 		{
@@ -1501,6 +1561,8 @@ static void probe_takion_cb(ChiakiTakionEvent *event, void *user)
 				(int)media_err);
 			if(!probe->video_decoded_frame && !probe->capture_frames)
 				plus_vita_diagnostic_stream_startup(PLUS_VITA_STREAM_STARTUP_MEDIA_INVALID);
+            probe->terminal_error=media_err;
+            plus_vita_diagnostic_event(event->av->is_video?"stream.failure.video":"stream.failure.audio",(int)media_err);
 			probe->state = PROBE_FAILED;
 			chiaki_cond_signal(&probe->cond);
 		}
@@ -1914,7 +1976,7 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 		}
 		if(probe->state == PROBE_FAILED)
 		{
-			err = CHIAKI_ERR_INVALID_RESPONSE;
+			err = probe->terminal_error!=CHIAKI_ERR_SUCCESS?probe->terminal_error:CHIAKI_ERR_INVALID_RESPONSE;
 			break;
 		}
 		if(probe->ps3_live)
@@ -1932,6 +1994,7 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
                 plus_vita_diagnostic_event("video.server_target_raw",(int)probe->server_target_raw);
                 plus_vita_diagnostic_event("video.server_upstream_raw",(int)probe->server_upstream_raw);
             }
+            probe_memory_sample(probe);
             quality_at=now;quality_rx=probe->video_rx_bytes;
         }
 		if(now-hud_at>=1000) {
@@ -2011,7 +2074,8 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 		{
 			CHIAKI_LOGE(probe->log, "Stream probe recovery IDR_TIMEOUT after %ums; dependent frames not decoded",
 				PROBE_RECOVERY_TIMEOUT_MS);
-			err = CHIAKI_ERR_TIMEOUT;
+			plus_vita_diagnostic_event("stream.failure.idr_timeout",CHIAKI_ERR_TIMEOUT);
+            err = CHIAKI_ERR_TIMEOUT;
 			break;
 		}
 #if PLUS_VITA_DIAGNOSTIC_APP
@@ -2082,6 +2146,8 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 		if(native_result < 0)
 		{
 			CHIAKI_LOGE(probe->log, "Stream probe preview decode failed=0x%08x", native_result);
+            plus_vita_diagnostic_event("stream.failure.decoder",CHIAKI_ERR_UNKNOWN);
+            plus_vita_diagnostic_counter("decoder_native_status",(uint32_t)native_result);
 			err = CHIAKI_ERR_UNKNOWN;
 			break;
 		}
@@ -2186,6 +2252,13 @@ chiaki_mutex_unlock(&probe->mutex);
 	plus_vita_diagnostic_counter("reorder_late",probe->reorder_late_packets);
 	plus_vita_diagnostic_counter("reorder_missing",probe->reorder_missing_frames);
 	plus_vita_diagnostic_counter("recovery_episodes",probe->recovery_count);
+    plus_vita_diagnostic_counter("video_recovered_invalid",probe->recovered_invalid_video);
+    plus_vita_diagnostic_counter("video_profile_switch_packets",probe->profile_switch_packets);
+    plus_vita_diagnostic_counter("video_au_peak_bytes",probe->au_peak_bytes);
+    plus_vita_diagnostic_counter("video_assembly_peak_bytes",probe->assembly_peak_bytes);
+    plus_vita_diagnostic_counter("video_queue_peak_bytes",probe->queue_peak_bytes);
+    plus_vita_diagnostic_counter("video_queue_peak_frames",probe->queue_peak);
+    plus_vita_diagnostic_counter("video_reorder_peak_frames",probe->reorder_peak);
 #if PLUS_VITA_INPUT_WORKER
 	plus_vita_diagnostic_counter("input_updates",input_stats.updates);
 	plus_vita_diagnostic_counter("input_neutral_consumed",input_stats.neutral_consumed ? 1 : 0);

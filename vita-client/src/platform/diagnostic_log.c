@@ -479,7 +479,7 @@ void plus_vita_diagnostic_event(const char *event, int code)
 		"stream.video.slice_guard_rejected",
 		"replay.begin","replay.complete","replay.input_validated","replay.decoder_ready",
 		"replay.drain_begin","recovery.wifi","recovery.sleep","app.start","app.stop",
-		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.auth_ready"};
+		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes"};
 	if(!event) return;
 	for(unsigned i=0;i<sizeof(names)/sizeof(names[0]);i++)
 		if(strncmp(event,names[i],strlen(names[i])+1)==0) {
@@ -602,7 +602,7 @@ void plus_vita_diagnostic_counter(const char *name, uint64_t count)
 		"decrypted_video_packets","decrypted_audio_packets","capture_frames","heartbeats_sent",
         "audio_fec_recovered","audio_duplicate_source",
 		"replay_submitted","replay_displayed","replay_drained","replay_drain_empty",
-		"feedback_state_sends","benchmark.min_us"};
+		"feedback_state_sends","benchmark.min_us","decoder_native_status","video_recovered_invalid","video_profile_switch_packets","video_au_peak_bytes","video_assembly_peak_bytes","video_queue_peak_bytes","video_queue_peak_frames","video_reorder_peak_frames"};
 	const char *fixed=known_name(name,names,sizeof(names)/sizeof(names[0]));
 	if(!fixed) return;
 	char record[128];

@@ -775,7 +775,7 @@ int plus_vita_app_run(void)
 						? PLUS_VITA_RESULT_CANCELLED : allocation_error!=CHIAKI_ERR_SUCCESS
 					? plus_vita_play_failure(allocation_error,&provision) : collecting_sample
 					? (stream_error==CHIAKI_ERR_SUCCESS ? PLUS_VITA_RESULT_SAMPLE_SAVED : PLUS_VITA_RESULT_SAMPLE_INCOMPLETE)
-					: (PLUS_VITA_ADAPTIVE_STREAM && session_input.playback_started && !user_stopped && (stream_error==CHIAKI_ERR_TIMEOUT||stream_error==CHIAKI_ERR_NETWORK||stream_error==CHIAKI_ERR_HOST_UNREACH)) ? PLUS_VITA_RESULT_NETWORK_ERROR : PLUS_VITA_RESULT_STREAM_STOPPED},0);
+					: (PLUS_VITA_ADAPTIVE_STREAM && session_input.playback_started && !user_stopped && (stream_error==CHIAKI_ERR_TIMEOUT||stream_error==CHIAKI_ERR_NETWORK||stream_error==CHIAKI_ERR_HOST_UNREACH||stream_error==CHIAKI_ERR_DISCONNECTED)) ? PLUS_VITA_RESULT_NETWORK_ERROR : PLUS_VITA_RESULT_STREAM_STOPPED},0);
 				}
 				SceCtrlData released={0};
 				menu_read(&menu_controller,&released);
