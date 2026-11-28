@@ -43,6 +43,12 @@ PlusVitaBranding *plus_vita_branding_load(const char *directory)
 	branding->splash=load_image(directory,"splash.pvi",960,544);
 	return branding;
 }
+bool plus_vita_branding_custom_splash(PlusVitaBranding *branding,const char *directory){
+    if(!branding||!directory)return false;
+    uint32_t *custom=load_image(directory,"splash.pvi",960,544);
+    if(!custom)return false;
+    free(branding->splash);branding->splash=custom;return true;
+}
 const uint32_t *plus_vita_branding_background(const PlusVitaBranding *branding) { return branding ? branding->background : NULL; }
 const uint32_t *plus_vita_branding_wordmark(const PlusVitaBranding *branding) { return branding ? branding->wordmark : NULL; }
 const uint32_t *plus_vita_branding_splash(const PlusVitaBranding *branding) { return branding ? branding->splash : NULL; }

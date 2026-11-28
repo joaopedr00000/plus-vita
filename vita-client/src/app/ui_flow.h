@@ -16,6 +16,7 @@ typedef struct {
 	unsigned clock_hour, clock_minute, battery_percent;
 	bool startup_started, splash_active, splash_release;
 	uint64_t splash_started_us;
+    bool splash_locked; /* custom audio owns the splash lifetime */
 	bool touch_held, touch_captured, touch_list, touch_dragging;
 	int touch_start_x, touch_start_y;
 	size_t touch_first;

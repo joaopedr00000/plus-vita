@@ -44,6 +44,7 @@
 #include "../platform/cover_download.h"
 #include "library_logo.h"
 #include "custom_theme.h"
+#include "boot_audio.h"
 #endif
 #include <stdbool.h>
 #include <stdlib.h>
@@ -454,10 +455,22 @@ int plus_vita_app_run(void)
 	unsigned saved_profile=saved_prefs.stream_profile,saved_region=saved_prefs.region_mode,saved_lang=saved_prefs.ui_language;bool saved_hud=saved_prefs.stream_hud;
     unsigned saved_options=options_loaded?saved_prefs.stream_options:~0u;uint64_t options_retry=0;
 #endif
-	plus_vita_ui_flow_start(&flow,display->branding,plus_vita_latency_now_us(),log_available);
-	int result = 0;
+	#if PLUS_VITA_ADAPTIVE_STREAM
+    PvBootAudio boot={0};
+    bool custom_boot=pv_boot_file_open(&boot)&&plus_vita_branding_custom_splash(display->branding,PV_BOOT_DIR);
+    if(!custom_boot)pv_boot_audio_close(&boot);
+#endif
+    plus_vita_ui_flow_start(&flow,display->branding,plus_vita_latency_now_us(),log_available);
+    int result = 0;
+#if PLUS_VITA_ADAPTIVE_STREAM
+    if(custom_boot){
+        flow.splash_locked=true;flow.now_us=flow.splash_started_us;
+        if(!draw(display,&flow)){result=1;flow.splash_locked=false;pv_boot_audio_close(&boot);}
+        else if(!pv_boot_audio_start(&boot)){flow.splash_locked=false;flow.dirty=true;}
+    }
+#endif
 	uint64_t previous_poll = 0, last_report = plus_vita_latency_now_us();
-	while(plus_vita_app_view(app).screen != PLUS_VITA_APP_CLOSED)
+	while(!result&&plus_vita_app_view(app).screen != PLUS_VITA_APP_CLOSED)
 	{
 #if PLUS_VITA_ADAPTIVE_STREAM
 		PlusVitaAppView prefs=plus_vita_app_view(app);
@@ -473,7 +486,14 @@ int plus_vita_app_run(void)
 			saved_profile=prefs.stream_profile;saved_hud=prefs.stream_hud;saved_region=prefs.region_mode;saved_lang=prefs.ui_language;stream_prefs_save(saved_profile,saved_hud,saved_region,saved_lang);
 		}
 #endif
-		plus_vita_ui_flow_tick(&flow,plus_vita_latency_now_us());
+		#if PLUS_VITA_ADAPTIVE_STREAM
+        if(boot.running&&(atomic_load(&boot.done)||!flow.splash_active)){
+            pv_boot_audio_close(&boot);flow.splash_locked=false;
+            /* Once audio has drained, the next tick retires the splash. */
+        }
+        bool splash_presented=false;
+#endif
+        plus_vita_ui_flow_tick(&flow,plus_vita_latency_now_us());
 		bool workers_idle=plus_vita_account_idle(account) && !plus_vita_play_busy(play);
 		if(plus_vita_attempt_log_prepare(&flow,workers_idle)) {
 			log_available=plus_vita_diagnostic_persistence_ok();
@@ -525,8 +545,11 @@ int plus_vita_app_run(void)
 		if(flow.dirty)
 		{
 			if(!draw(display, &flow)) { result = 1; break; }
+#if PLUS_VITA_ADAPTIVE_STREAM
+            splash_presented=flow.splash_locked;
+#endif
 #if PLUS_VITA_DIRECT_UPDATER
-            if(!direct_confirmed){pv_direct_confirm();direct_confirmed=true;}
+            if(!direct_confirmed&&!flow.splash_active){pv_direct_confirm();direct_confirmed=true;}
 #endif
 			uint64_t shown = plus_vita_latency_now_us();
 			if(flow.input_since && shown >= flow.input_since) plus_vita_diagnostic_ui_sample(PLUS_VITA_UI_INPUT_PRESENT, shown-flow.input_since);
@@ -583,7 +606,20 @@ int plus_vita_app_run(void)
 			input_changed|=handle_input(&flow,account,play,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_TOUCH_CANCEL});
 		flow.dirty = flow.dirty || input_changed;
 		if(input_changed && !flow.input_since) flow.input_since = polled;
-		if(!input_changed && !flow.splash_active && flow.pending.kind != PLUS_VITA_EFFECT_NONE
+		bool boot_background=false;
+#if PLUS_VITA_ADAPTIVE_STREAM
+        if(flow.splash_locked){
+            boot_background=flow.pending.kind==PLUS_VITA_EFFECT_AUTHORIZE;
+            if(flow.pending.kind==PLUS_VITA_EFFECT_LOAD_ACCOUNT){
+#if PLUS_VITA_ACCOUNT_VAULT
+                boot_background=plus_vita_account_file_kind()!=2;
+#else
+                boot_background=true;
+#endif
+            }
+        }
+#endif
+        if(!input_changed && (!flow.splash_active||boot_background) && flow.pending.kind != PLUS_VITA_EFFECT_NONE
 			&& (!storage_effect(flow.pending.kind) || plus_vita_account_idle(storage)))
 		{
 			PlusVitaAppEffect effect = plus_vita_ui_flow_take(&flow);
@@ -809,9 +845,14 @@ int plus_vita_app_run(void)
 					.log_available = log_available }, 0);
 			}
 		}
-		sceDisplayWaitVblankStart();
+		/* draw() already waits for the next scanout; avoid a second VBlank during intro. */
+#if PLUS_VITA_ADAPTIVE_STREAM
+        if(!splash_presented)
+#endif
+        sceDisplayWaitVblankStart();
 	}
 #if PLUS_VITA_ADAPTIVE_STREAM
+    pv_boot_audio_close(&boot);
 	pv_updater_destroy(updater);
 #endif
 	if(restore_touch) sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, previous_touch);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ui_flow.h"
+#include "boot_effect.h"
 #include "../platform/adaptive_stream.h"
 #include <string.h>
 #include <stdlib.h>
@@ -94,6 +95,7 @@ void plus_vita_ui_flow_start(PlusVitaUiFlow *flow,PlusVitaBranding *branding,uin
 }
 static void finish_splash(PlusVitaUiFlow *flow)
 {
+    if(flow->splash_locked)return;
 	flow->splash_active=false;
 	flow->splash_release=true;
 	plus_vita_branding_release_splash(flow->branding);
@@ -103,7 +105,8 @@ bool plus_vita_ui_flow_tick(PlusVitaUiFlow *flow,uint64_t now_us)
 {
 	flow->now_us=now_us;
 	bool changed=false;
-	if(flow->splash_active && now_us>=flow->splash_started_us
+	if(flow->splash_active&&flow->splash_locked){flow->dirty=true;changed=true;}
+	if(flow->splash_active && !flow->splash_locked && now_us>=flow->splash_started_us
 		&& now_us-flow->splash_started_us>=1000000u) { finish_splash(flow);changed=true; }
 	if(flow->transition_active) {
 		if(now_us<flow->transition_started_us) flow->transition_started_us=now_us;
@@ -185,8 +188,9 @@ static bool flow_event(PlusVitaUiFlow *flow, PlusVitaAppEvent event, uint64_t sa
 	}
 	if(flow->splash_active && (event.kind==PLUS_VITA_EVENT_BACK || event.kind==PLUS_VITA_EVENT_UP
 		|| event.kind==PLUS_VITA_EVENT_DOWN || event.kind==PLUS_VITA_EVENT_SEARCH || event.kind==PLUS_VITA_EVENT_PLATFORM_FILTER)) return false;
-	if(flow->splash_active && event.kind==PLUS_VITA_EVENT_INTERRUPTED && event.status==PLUS_VITA_RESULT_SLEEP)
-		finish_splash(flow);
+	if(flow->splash_active && event.kind==PLUS_VITA_EVENT_INTERRUPTED && event.status==PLUS_VITA_RESULT_SLEEP){
+        flow->splash_locked=false;finish_splash(flow);
+    }
 	if(event.kind==PLUS_VITA_EVENT_INTERRUPTED || event.kind==PLUS_VITA_EVENT_PAD_RESET) {
 		flow->touch_list=false;flow->touch_captured=false;flow->touch_dragging=false;
 	}
@@ -225,7 +229,7 @@ bool plus_vita_ui_flow_event(PlusVitaUiFlow *flow,PlusVitaAppEvent event,uint64_
 
 PlusVitaAppEffect plus_vita_ui_flow_take(PlusVitaUiFlow *flow)
 {
-	if(flow->splash_active) return (PlusVitaAppEffect){0};
+	if(flow->splash_active&&(!flow->splash_locked||(flow->pending.kind!=PLUS_VITA_EFFECT_LOAD_ACCOUNT&&flow->pending.kind!=PLUS_VITA_EFFECT_AUTHORIZE))) return (PlusVitaAppEffect){0};
 	PlusVitaAppEffect effect = flow->pending;
 	plus_vita_credential_clear(&flow->pending.credential);
 	flow->pending.kind = PLUS_VITA_EFFECT_NONE;
@@ -242,6 +246,7 @@ bool plus_vita_ui_flow_paint(PlusVitaUiFlow *flow, PlusVitaFont *font, uint32_t 
 	const uint32_t *splash=flow->splash_active ? plus_vita_branding_splash(flow->branding) : NULL;
 	if(splash) {
 		for(unsigned y=0;y<544;y++) memcpy(pixels+y*pitch,splash+y*960,960*sizeof(*pixels));
+        if(flow->splash_locked)pv_boot_sheen(pixels,pitch,flow->now_us>=flow->splash_started_us?flow->now_us-flow->splash_started_us:0);
 		flow->dirty=false;return true;
 	}
 	PlusVitaAppView view = plus_vita_app_view(flow->app);
