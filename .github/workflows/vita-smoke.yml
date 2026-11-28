@@ -334,45 +334,4 @@ jobs:
 
   # Publish only after the source and VPK checks have succeeded.
 
-  publish-v007-b7:
-    if: github.repository == 'joaopedr00000/plus-vita' && github.ref == 'refs/heads/release/v0.0.7-b7' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: [app-workflow, beta3-build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: vitaplus-publish-v007-b7
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          submodules: recursive
-      - uses: actions/download-artifact@v4
-        with:
-          name: vitaplus-v0.0.7-b7
-          path: dist
-      - name: Verify release package and checksum
-        run: |
-          test -s dist/VitaPlus-v0.0.7-b7.vpk
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-          python3 tools/publication_gate.py --version v0.0.7-b7 --vpk dist/VitaPlus-v0.0.7-b7.vpk
-      - name: Publish beta v0.0.7-b7
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          tag=v0.0.7-b7
-          branch_ref="repos/$GITHUB_REPOSITORY/git/ref/heads/release/v0.0.7-b7"
-          test "$(gh api "$branch_ref" --jq '.object.sha')" = "$GITHUB_SHA"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
-            test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq '.targetCommitish')" = "$GITHUB_SHA"
-          else
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VitaPlus 0.0.7 B7 — Animated Boot" --notes-file release/v0.0.7-b7.md --draft --prerelease --latest=false
-          fi
-          gh release upload "$tag" dist/VitaPlus-v0.0.7-b7.vpk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
-          test "$(gh api "$branch_ref" --jq '.object.sha')" = "$GITHUB_SHA"
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=true --latest=false
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,isDraft,assets
+  # B7 is a personal test only. Public release intentionally disabled.
