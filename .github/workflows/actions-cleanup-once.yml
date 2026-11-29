@@ -1,0 +1,54 @@
+name: One-time reviewed Actions cleanup
+on:
+  push:
+    branches: ['maintenance/actions-cleanup-20261129-c']
+    paths: ['.github/workflows/actions-cleanup-once.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cleanup:
+    if: github.repository == 'joaopedr00000/plus-vita' && github.event.before == '4333deefcde3d4faa29098c6f2d42671039d4a98'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Remove reviewed obsolete runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATES: '[{"id":46098339373,"sha":"6835562dfb1ee4f7057e6e9f467e6849d9ecd20d","c":"success","allowArtifact":true},{"id":46096870352,"sha":"7ce6d6e0ef4ed8d5dcae0a955939c38e183424af","c":"success","allowArtifact":true},{"id":46096319636,"sha":"933c43c014a4196333ba02a8f773c1f439261899","c":"success","allowArtifact":true},{"id":46095657686,"sha":"a7ab1fc79771f3fa0cece849bef42c40b1d0de43","c":"success","allowArtifact":true},{"id":46093964440,"sha":"120e23a1cda6af7564b4c47b960887c7498899c5","c":"success","allowArtifact":true},{"id":46093011740,"sha":"6292fa76c8a888a6e73409daa966281de37b65a8","c":"success","allowArtifact":true},{"id":46091949069,"sha":"2b1cdf8489e52f8e83c343c61f8630ea35c4fbae","c":"success","allowArtifact":true},{"id":46091321552,"sha":"850653d4b4da47f9d3d821e905deb19e14f9a2f0","c":"failure","allowArtifact":false},{"id":46067132673,"sha":"4333deefcde3d4faa29098c6f2d42671039d4a98","c":"success","allowArtifact":true},{"id":46056309395,"sha":"89ef8cfb10ebae6e3069ce80428a9e5c1503545f","c":"success","allowArtifact":true},{"id":45930337950,"sha":"37cf5d5b26c1fe324202d8386fdc331fb2e3fe71","c":"success","allowArtifact":true},{"id":45905187121,"sha":"9deec318fa458da16b0900cd8488a92189e1fd2a","c":"success","allowArtifact":true},{"id":45905003468,"sha":"8e6eb5b981c47b5956917519b11e74fbfb92b89c","c":"success","allowArtifact":true},{"id":45904918391,"sha":"2555b185a4e7558292b8152897e2d8646a6a061e","c":"success","allowArtifact":true},{"id":45901742646,"sha":"551d74ca89d37fa2ebe3ca3225883d1d28a92b22","c":"success","allowArtifact":true},{"id":45901623320,"sha":"8ddd947963abea6573795ae4f77008f4f96b2bd6","c":"success","allowArtifact":true},{"id":45900455583,"sha":"035ce7b866425abbec1c052a3aa44ed9b5c4da1d","c":"success","allowArtifact":true},{"id":45898360064,"sha":"bb49cae638cde30688bacd34342da76924e29aa5","c":"success","allowArtifact":true},{"id":45745755667,"sha":"ccce864310dc6694a243915be7c4e2edcc99fc1e","c":"success","allowArtifact":true},{"id":45743676087,"sha":"81417fc481fb006fe675194ca8ff89efbf1ba194","c":"success","allowArtifact":true},{"id":45742206048,"sha":"c7921408a424337cdb57c117c023c5210b172c6b","c":"failure","allowArtifact":false},{"id":45738187764,"sha":"24784583ac8b5619effc32776e126253d5056f44","c":"success","allowArtifact":true},{"id":45736090211,"sha":"0090a71e7881fe697deb8225a184f73c5f7239fb","c":"success","allowArtifact":true},{"id":45662464942,"sha":"235b7467ab6cd09d2097a37a181608680b814798","c":"success","allowArtifact":true},{"id":45662458731,"sha":"c3ceb4e8d35ecef295a309563f34641dcec67c83","c":"success","allowArtifact":true},{"id":45662450567,"sha":"3697496161af16b6826c79037b7f4b0104148fe3","c":"success","allowArtifact":true},{"id":45661679608,"sha":"2a8fe90ad0372451e2c6bd464bff2c36cebbbef8","c":"success","allowArtifact":true},{"id":45661441426,"sha":"a589aabfa794022498da3fd43731555fac0c15b1","c":"success","allowArtifact":true},{"id":45661378639,"sha":"5d0bed8e8cd1d88958cfc90bf944bac67a20901e","c":"success","allowArtifact":true},{"id":45661372299,"sha":"3d7639bc227b388232df732319780e4ed521e31b","c":"success","allowArtifact":true},{"id":45657203786,"sha":"c76e327d211809edc604c7c2632d6bc9cd5bd1f9","c":"success","allowArtifact":true},{"id":45650765688,"sha":"dc47241fb08bde1ffae511b32e330a00c8c2dd4e","c":"success","allowArtifact":true},{"id":45648799941,"sha":"21cf760b1a780aa3f44ec200b61e2578172ff245","c":"success","allowArtifact":true},{"id":45635069629,"sha":"faf5ac60ef9dbe45efd1e45510820a4c0e4cffcd","c":"success","allowArtifact":true},{"id":45558872503,"sha":"fc313556bef6499f9df3e513731731d8030d1125","c":"success","allowArtifact":true},{"id":45547220013,"sha":"740428b48891011b5306870b22ca826eff9ad083","c":"success","allowArtifact":true},{"id":45529473922,"sha":"8c60b699e241cc9836dcb13767cae0b5da9cf9f0","c":"success","allowArtifact":true},{"id":45506382121,"sha":"30b9111a972aa13dfe24dcbb4a965138bed7d3e1","c":"success","allowArtifact":true}]'
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, time
+          repo = os.environ['GITHUB_REPOSITORY']
+          def api(path, *args):
+              return subprocess.check_output(['gh','api',path,*args],text=True)
+          tags = {t['commit']['sha'] for page in json.loads(api(f'repos/{repo}/tags?per_page=100','--paginate','--slurp')) for t in page}
+          removed = skipped = failed = 0
+          for c in json.loads(os.environ['CANDIDATES']):
+              i = c['id']
+              if str(i) == os.environ['GITHUB_RUN_ID'] or c['sha'] in tags:
+                  skipped += 1
+                  continue
+              endpoint = f'repos/{repo}/actions/runs/{i}'
+              try:
+                  r = json.loads(api(endpoint))
+                  if (r['status'],r['head_sha'],r['conclusion']) != ('completed',c['sha'],c['c']):
+                      skipped += 1
+                      continue
+                  if c['c'] == 'success' and not c['allowArtifact']:
+                      if json.loads(api(endpoint+'/artifacts?per_page=1'))['total_count']:
+                          skipped += 1
+                          continue
+                  api(endpoint,'-X','DELETE','--silent')
+                  removed += 1
+                  print(f'Deleted {i} ({c["c"]})',flush=True)
+                  time.sleep(1)
+              except Exception as e:
+                  failed += 1
+                  print(f'Could not delete {i}: {e}',flush=True)
+          summary = f'Removed: {removed}\nSkipped: {skipped}\nFailed: {failed}\n'
+          print(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(summary)
+          raise SystemExit(bool(failed))
+          PY
