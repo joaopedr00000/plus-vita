@@ -344,6 +344,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          submodules: recursive
       - name: Verify tested revision and successful CI
         env:
           GH_TOKEN: ${{ github.token }}
