@@ -68,7 +68,7 @@ typedef struct {
 	unsigned comparison_page;
 	bool touch_pressed;
 	bool preview_eligible;
-    unsigned preview_title_offset,play_stage;
+    unsigned preview_title_offset,play_stage,spinner_phase;
     const char *diagnostic;
 	size_t pressed_index;
 	unsigned controls_page;

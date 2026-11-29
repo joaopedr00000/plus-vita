@@ -501,11 +501,14 @@ PlusVitaAppView plus_vita_app_view(const PlusVitaApp *app) {
     if(view.screen==PLUS_VITA_APP_ACCOUNT||view.screen==PLUS_VITA_APP_SETUP){
         int step=view.action_count>6?44:62;
         for(size_t j=0;j<view.action_count;j++){
-            view.actions[j].x=544;view.actions[j].y=93+(int)j*step;view.actions[j].width=398;view.actions[j].height=step-6;
+            view.actions[j].x=544;view.actions[j].y=93+(int)j*step;view.actions[j].width=384;view.actions[j].height=step-6;
         }
     }
 #endif
-	if(!view.list_total && view.action_count && !(PLUS_VITA_ADAPTIVE_STREAM && view.screen==PLUS_VITA_APP_CATALOGUE)) {
+	if(PLUS_VITA_ADAPTIVE_STREAM&&view.screen==PLUS_VITA_APP_DATACENTERS){
+        view.list_total=view.list_count=view.action_count;view.focus=view.selected;view.list_first=0;
+    }
+    if(!view.list_total && view.action_count && !(PLUS_VITA_ADAPTIVE_STREAM && view.screen==PLUS_VITA_APP_CATALOGUE)) {
 		view.list_total=view.action_count;view.focus=view.selected;
 		view.list_x=view.actions[0].x;view.list_y=view.actions[0].y;
 		view.list_width=view.actions[0].width;view.row_step=view.actions[0].height+6;

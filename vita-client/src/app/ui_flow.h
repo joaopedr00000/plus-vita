@@ -24,7 +24,7 @@ typedef struct {
 	PlusVitaAppScreen touch_screen;
 	uint64_t touch_operation;
 	bool transition_active;
-	uint64_t now_us, transition_started_us;
+	uint64_t now_us, transition_started_us, spinner_tick;
 	/* Selection identity belongs to the account, never to a visible row or URL alone. */
 	uint64_t artwork_epoch, preview_since, marquee_tick;
 	bool artwork_initialized, preview_valid, preview_eligible, preview_requested;

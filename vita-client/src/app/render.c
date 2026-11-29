@@ -541,6 +541,28 @@ static void menu_chrome(Canvas *d,const PlusVitaAppView *v)
     rectangle(d,0,497,960,47,RGB(10,10,12));rectangle(d,0,497,960,1,RGB(105,105,109));
     menu_footer(d,v);
 }
+/* Twelve radial strokes, 24 animation steps per second. The cloud
+ * stays stationary; only brightness travels clockwise. No textures or
+ * trigonometry at runtime, no additional GPU resources. */
+static void cloud_spinner(Canvas *d,int cx,int cy,unsigned phase)
+{
+    static const int8_t unit[12][2]={{0,-100},{50,-87},{87,-50},{100,0},{87,50},{50,87},{0,100},{-50,87},{-87,50},{-100,0},{-87,-50},{-50,-87}};
+    uint32_t accent=primary(d,MENU_ACCENT);
+    for(unsigned i=0;i<12;i++){
+        unsigned age=(phase+24u-i*2u)%24u;
+        uint32_t color=mix(RGB(49,49,54),accent,255u-age*9u);
+        line(d,cx+unit[i][0]*22/100,cy+unit[i][1]*22/100,cx+unit[i][0]*29/100,cy+unit[i][1]*29/100,3,color);
+    }
+    /* Outline cloud: union of three lobes and flat rounded base. */
+    for(int y=-14;y<=13;y++)for(int x=-18;x<=18;x++){
+        int l=(x+10)*(x+10)+(y-1)*(y-1);
+        int m=x*x+(y+4)*(y+4);
+        int rr=(x-10)*(x-10)+y*y;
+        bool outer=l<=64||m<=100||rr<=81||(x>=-10&&x<=10&&y>=0&&y<=9);
+        bool inner=l<=36||m<=64||rr<=49||(x>=-10&&x<=10&&y>=0&&y<=7);
+        if(outer&&!inner)rectangle(d,cx+x,cy+y,1,1,MENU_WHITE);
+    }
+}
 static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)
 {
     menu_chrome(d,v);
@@ -558,7 +580,7 @@ static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *
         text(d,v->body,608,216,TEXT_HINT,316,226,true,MENU_BODY);
         rectangle(d,608,450,316,1,RGB(73,73,77));
         text(d,localized(d,"Applies to the next stream"),608,457,TEXT_MICRO,316,27,false,MENU_MUTED);
-    }else if(v->screen==PLUS_VITA_APP_AUTHORIZING){
+    }else if(v->screen==PLUS_VITA_APP_AUTHORIZING||v->screen==PLUS_VITA_APP_PREPARING){
         int bottom=v->action_count?v->actions[0].y-12:480;
         outline(d,48,84,864,bottom-84,13,RGB(87,87,92),RGB(30,30,33),RGB(16,16,18));
         if(v->detail){
@@ -566,7 +588,8 @@ static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *
             outline(d,66,104,150,204,10,primary(d,MENU_ACCENT),RGB(22,22,24),RGB(22,22,24));
             library_art(d,art,70,108,142,196,false);
             text(d,v->detail->name,236,106,TEXT_TITLE,650,66,true,MENU_WHITE);
-            text(d,v->body,236,180,TEXT_COMPACT,650,90,true,MENU_BODY);
+            cloud_spinner(d,269,207,v->spinner_phase);
+            text(d,v->body,312,180,TEXT_COMPACT,574,90,true,MENU_BODY);
             if(v->play_stage<=5){
                 for(unsigned i=0;i<6;i++){
                     uint32_t color=i<v->play_stage?readable(d,MENU_ACCENT):i==v->play_stage?primary(d,MENU_ACCENT):RGB(64,64,68);
@@ -574,8 +597,8 @@ static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *
                 }
             }
         }else{
-            ring(d,96,145,23,3,readable(d,MENU_ACCENT));ring(d,96,145,11,2,MENU_MUTED);
-            text(d,v->body,138,115,TEXT_BODY,738,bottom-140,true,MENU_BODY);
+            cloud_spinner(d,96,145,v->spinner_phase);
+            text(d,v->body,146,116,TEXT_BODY,730,bottom-140,true,MENU_BODY);
         }
     }else if(v->screen==PLUS_VITA_APP_DATACENTERS){
         outline(d,48,80,864,132,12,RGB(91,91,96),RGB(30,30,33),RGB(14,14,16));
@@ -603,9 +626,9 @@ static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *
         }
     }else if(v->screen==PLUS_VITA_APP_ACCOUNT||v->screen==PLUS_VITA_APP_SETUP){
         outline(d,18,78,508,412,12,RGB(91,91,96),RGB(30,30,33),RGB(14,14,16));
-        text(d,v->title?v->title:"VitaPlus",36,94,TEXT_TITLE,474,44,false,MENU_WHITE);
-        rectangle(d,32,148,480,1,RGB(73,73,77));
-        text(d,v->body,36,165,TEXT_BODY,472,220,true,MENU_BODY);
+        text(d,v->title?v->title:"VitaPlus",36,94,TEXT_TITLE,474,68,true,MENU_WHITE);
+        rectangle(d,32,170,480,1,RGB(73,73,77));
+        text(d,v->body,36,185,TEXT_BODY,472,220,true,MENU_BODY);
         if(v->screen==PLUS_VITA_APP_ACCOUNT){
             uint32_t status=v->account_connected?RGB(124,220,119):MENU_MUTED;
             ring(d,48,448,7,2,status);text(d,localized(d,v->account_connected?"Connected":"Not connected"),64,434,TEXT_COMPACT,430,38,false,status);

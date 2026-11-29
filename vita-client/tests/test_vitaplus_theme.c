@@ -122,5 +122,13 @@ int main(void){
         assert(!strstr(pv_lan_pages[lang],"#0070cc"));
         assert(strstr(pv_lan_pages[lang],"<title>VitaPlus</title>"));
     }
-    puts("VitaPlus dark gold theme, focus, pressed state and 19 QR pages passed");return 0;
+    v=(PlusVitaAppView){.screen=PLUS_VITA_APP_AUTHORIZING,.title="Account",.body="Loading",.hint="O  Cancel",
+        .actions={{PLUS_VITA_ACTION_BACK,"Cancel",64,444,832,52}},.action_count=1};
+    plus_vita_app_paint(NULL,pixels,960,&v);
+    uint32_t top_segment=pixels[119*960+96],cloud_pixel=pixels[154*960+96];
+    v.spinner_phase=12;
+    plus_vita_app_paint(NULL,pixels,960,&v);
+    assert(top_segment!=pixels[119*960+96]);
+    assert(cloud_pixel==pixels[154*960+96]);
+    puts("VitaPlus dark gold theme, animated cloud, focus, pressed state and 19 QR pages passed");return 0;
 }
