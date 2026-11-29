@@ -195,16 +195,32 @@ int main(void)
  const char *first="https://vulcan.dl.playstation.net/0.png";
  tick(&flow,1000);tick(&flow,150999);
  assert(atomic_load(&cover_requests)==0);
+ assert(plus_vita_ui_flow_paint(&flow,font,pixels,960));
+ const uint32_t no_watermark=pixels[250*960+956];
+ const uint32_t left_untouched=pixels[490*960+20];
+ assert(pixels[115*960+535]==0xff7dd8ffu); /* primary frame */
  tick(&flow,151000);settle(&flow,first,151000,PLUS_VITA_COVER_READY);
  assert(atomic_load(&cover_requests)==1);
  assert(plus_vita_ui_flow_paint(&flow,font,pixels,960));
  assert_preview_art();
+ assert(pixels[250*960+956]!=no_watermark);
+ assert(pixels[490*960+20]==left_untouched);
+ assert(pixels[115*960+535]==0xff7dd8ffu);
  event(&flow,PLUS_VITA_EVENT_DOWN,400000);
  assert(plus_vita_ui_flow_paint(&flow,font,pixels,960));
+ assert(pixels[250*960+956]==no_watermark); /* no stale backdrop */
  assert(pixels[292*960+460]!=0xff0000ff && pixels[292*960+590]!=0xffff0000);
  event(&flow,PLUS_VITA_EVENT_UP,450000);
  assert(flow.preview_eligible && atomic_load(&cover_requests)==1);
  assert(plus_vita_ui_flow_paint(&flow,font,pixels,960));
+ assert_preview_art();
+ /* Test custom theme directly with the same view and cover: frame changes,
+  * art remains untouched and the left list retains its layout. */
+ PlusVitaAppView custom=plus_vita_app_view(app);
+ custom.preview_eligible=true;custom.theme_custom=true;
+ custom.theme_primary=0x12ab34u;custom.theme_secondary=0x234567u;
+ plus_vita_app_paint_with_resources(font,pixels,960,&custom,covers,NULL);
+ assert(pixels[115*960+535]==0xff34ab12u);
  assert_preview_art();
  for(unsigned i=0;i<5;i++)event(&flow,PLUS_VITA_EVENT_DOWN,500000+i*10000);
  assert(atomic_load(&cover_requests)==1);

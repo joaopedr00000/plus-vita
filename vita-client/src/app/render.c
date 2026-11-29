@@ -140,16 +140,25 @@ static void symbol(Canvas *d,int cx,int cy,unsigned type,uint32_t color)
 		rectangle(d,cx-7,cy-2,15,5,color);
 	}
 }
-static void library_art(Canvas *d,const PlusVitaCoverImage *image,int x,int y,int w,int h,bool thumbnail)
+/* The decoder letterboxes artwork into 128x128. Strip its padding for
+ * both the existing aspect-fit preview and the new backdrop. */
+typedef struct {int left,top,width,height;} LibraryArtBounds;
+static LibraryArtBounds library_art_bounds(const PlusVitaCoverImage *image)
 {
-	round_gradient(d,x,y,w,h,9,RGB(35,35,38),RGB(20,20,22));
-	if(!image||image->state!=PLUS_VITA_COVER_READY)return;
 	int left=0,right=127,top=0,bottom=127;
 	const uint32_t pad=0xff1f1d1du;
 	while(left<right){bool blank=true;for(int k=0;k<128;k++)if(image->pixels[k*128+left]!=pad){blank=false;break;}if(!blank)break;left++;}
 	while(right>left){bool blank=true;for(int k=0;k<128;k++)if(image->pixels[k*128+right]!=pad){blank=false;break;}if(!blank)break;right--;}
 	while(top<bottom){bool blank=true;for(int k=0;k<128;k++)if(image->pixels[top*128+k]!=pad){blank=false;break;}if(!blank)break;top++;}
 	while(bottom>top){bool blank=true;for(int k=0;k<128;k++)if(image->pixels[bottom*128+k]!=pad){blank=false;break;}if(!blank)break;bottom--;}
+    return (LibraryArtBounds){left,top,right-left+1,bottom-top+1};
+}
+static void library_art(Canvas *d,const PlusVitaCoverImage *image,int x,int y,int w,int h,bool thumbnail)
+{
+	round_gradient(d,x,y,w,h,9,RGB(35,35,38),RGB(20,20,22));
+	if(!image||image->state!=PLUS_VITA_COVER_READY)return;
+    LibraryArtBounds bounds=library_art_bounds(image);
+    int left=bounds.left,top=bounds.top,right=left+bounds.width-1,bottom=top+bounds.height-1;
 	int sw=right-left+1,sh=bottom-top+1,dw=w,dh=h;
 	if(thumbnail){
 		if(sw*h>sh*w){int crop=sh*w/h;if(crop<1)crop=1;left+=(sw-crop)/2;sw=crop;}
@@ -297,9 +306,58 @@ static void footer(Canvas *d,const PlusVitaAppView *v)
 		text(d,localized(d,labels[j]),x+17,509,TEXT_HINT,(j==3?960:starts[j+1])-x-18,28,false,MENU_WHITE);
 	}
 }
+/* The selected cover is the only source for the watermark. Use the
+ * existing decoded cover, crop to fill and softly scale at half resolution
+ * directly into the backbuffer: no new download, texture or cache allocation.
+ * Keep the original left column, footer and all input hitboxes intact. */
+static void library_watermark(Canvas *d,const PlusVitaCoverImage *image)
+{
+    if(!image||image->state!=PLUS_VITA_COVER_READY)return;
+    LibraryArtBounds b=library_art_bounds(image);
+    enum {X=396,W=564,H=496};
+    if(b.width*H>b.height*W){
+        int crop=b.height*W/H;if(crop<1)crop=1;
+        b.left+=(b.width-crop)/2;b.width=crop;
+    }else{
+        int crop=b.width*H/W;if(crop<1)crop=1;
+        b.top+=(b.height-crop)/2;b.height=crop;
+    }
+    for(int y=0;y<H;y+=2){
+        unsigned sy=(unsigned)y*(unsigned)(b.height-1)*256u/(H-2);
+        unsigned iy=sy>>8,fy=sy&255u;
+        int top=b.top+(int)iy,next=top+((int)iy+1<b.height);
+        unsigned vertical=y<104?32u:62u;
+        if(y>=456)vertical=62u*(unsigned)(H-y)/(H-456);
+        for(int x=0;x<W;x+=2){
+            unsigned alpha=vertical*(unsigned)(x<112?x:112)/112u;
+            if(!alpha)continue;
+            unsigned sx=(unsigned)x*(unsigned)(b.width-1)*256u/(W-2);
+            unsigned ix=sx>>8,fx=sx&255u;
+            int left=b.left+(int)ix,right=left+((int)ix+1<b.width);
+            uint32_t a=mix(image->pixels[top*128+left],image->pixels[top*128+right],fx);
+            uint32_t c=mix(image->pixels[next*128+left],image->pixels[next*128+right],fx);
+            uint32_t art=mix(a,c,fy);
+            uint32_t *p=d->pixels+y*d->pitch+X+x,*q=p+d->pitch;
+            p[0]=mix(p[0],art,alpha);p[1]=mix(p[1],art,alpha);
+            q[0]=mix(q[0],art,alpha);q[1]=mix(q[1],art,alpha);
+        }
+    }
+}
+/* Keep the 234x318 cover well and its exact aspect fit. The two-tone
+ * frame is entirely outside it; both colors follow the active theme. */
+static void library_cover_frame(Canvas *d)
+{
+    uint32_t p=primary(d,RGB(255,216,125)),s=secondary(d,RGB(185,137,44));
+    round_gradient(d,409,113,252,336,15,mix(RGB(12,12,14),p,55),mix(RGB(12,12,14),s,55));
+    round_gradient(d,411,115,248,332,14,p,s);
+    round_gradient(d,413,117,244,328,12,RGB(19,19,21),RGB(19,19,21));
+    round_gradient(d,415,119,240,324,10,p,s);
+}
 static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)
 {
-	library_background(d);theme_header(d,v);
+    const PlusVitaCoverImage *focused_art=v->detail&&v->preview_eligible?
+        plus_vita_covers_find(covers,v->detail->cover_url):NULL;
+	library_background(d);library_watermark(d,focused_art);theme_header(d,v);
 	rectangle(d,228,12,1,30,readable(d,MENU_ACCENT));
 	text(d,localized(d,"Game Library"),248,5,TEXT_CONTROL,490,30,false,MENU_WHITE);
 	text(d,v->subtitle,248,34,TEXT_MICRO,500,23,false,MENU_MUTED);
@@ -314,7 +372,8 @@ static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCover
 	bool ps5=v->detail?(v->detail->ps5_stream_id[0]||pv_catalog_platform(v->detail->platform)==3):v->platform_filter==3;
 	if(v->detail){
 		const PlusVitaCatalogEntry *g=v->detail;
-		const PlusVitaCoverImage *art=v->preview_eligible?plus_vita_covers_find(covers,g->cover_url):NULL;
+		const PlusVitaCoverImage *art=focused_art;
+        library_cover_frame(d);
 		library_art(d,art,418,122,234,318,false);
 		if(!art||art->state!=PLUS_VITA_COVER_READY){
 			const char *status=!g->cover_url[0]?"No cover":!covers||(art&&art->state==PLUS_VITA_COVER_FAILED)?"Cover unavailable":"Loading cover";
