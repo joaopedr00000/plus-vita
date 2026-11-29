@@ -645,7 +645,11 @@ static PlusVitaAppEffect operation(PlusVitaApp *app, PlusVitaAppEffectKind kind,
 		.title = account_name(app), .subtitle = app->label[0] ? "ACCOUNT LABEL" : "ACCOUNT", .body = message,
 		.hint = cancel ? "O  Cancel" : "Please wait", .operation = app->pending_operation };
 	if(cancel) { app->view.actions[0] = (PlusVitaAppButton){ PLUS_VITA_ACTION_BACK, "Cancel", 64, 444, 832, 52 }; app->view.action_count = 1; }
-	if(kind==PLUS_VITA_EFFECT_EDIT_SEARCH) { app->view.title="Search your games."; app->view.subtitle="CATALOGUE SEARCH"; }
+	if(PLUS_VITA_ADAPTIVE_STREAM&&kind==PLUS_VITA_EFFECT_PLAY&&app->matches_count){
+        app->view.detail=&app->catalogue[app->matches[app->catalogue_selection]];
+        app->view.title=app->view.detail->name;app->view.subtitle="CLOUD CATALOGUE";
+    }
+    if(kind==PLUS_VITA_EFFECT_EDIT_SEARCH) { app->view.title="Search your games."; app->view.subtitle="CATALOGUE SEARCH"; }
 	if(kind==PLUS_VITA_EFFECT_EDIT_PRIMARY||kind==PLUS_VITA_EFFECT_EDIT_SECONDARY){app->view.title="Appearance";app->view.subtitle="SETTINGS AND HELP";}
 	PlusVitaAppEffect effect = { .kind = kind, .operation = app->pending_operation, .credential = app->credential, .forget = app->forgetting };
 	memcpy(effect.label, app->label, sizeof(effect.label));
@@ -1026,6 +1030,7 @@ static void attach_stream_diagnostic(PlusVitaApp *app)
 	if(!app->stream_diag_text[0])return;
 	snprintf(app->stream_diag_body,sizeof(app->stream_diag_body),"%s\n%s",app->view.body?app->view.body:"",app->stream_diag_text);
 	app->view.body=app->stream_diag_body;
+    app->view.diagnostic=app->stream_diag_text;
 }
 
 static void detail_view(PlusVitaApp *app, const char *notice)
@@ -1068,9 +1073,15 @@ static void datacenters_view(PlusVitaApp *app)
 	n=view.action_count;
 	view.actions[view.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_BACK,"Back",64,234+(int)n*38,832,32};
 	 #if PLUS_VITA_ADAPTIVE_STREAM
-	int top=app->dc_notice&&app->stream_diag_text[0]?280:250;
-	for(size_t i=0;i<view.action_count;i++){view.actions[i].y=top+(int)i*30;view.actions[i].height=26;}
-	view.actions[view.action_count]=(PlusVitaAppButton){PLUS_VITA_ACTION_HUD,app->hud?"Performance HUD: On":"Performance HUD: Off",64,top+(int)view.action_count*30,832,26};view.action_count++;
+	view.actions[view.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_HUD,app->hud?"Performance HUD: On":"Performance HUD: Off",0,0,0,0};
+    int server_y=228,nav_y=390,settings_y=228;
+    for(size_t i=0;i<view.action_count;i++){
+        PlusVitaAppButton *b=&view.actions[i];
+        if(b->id==PLUS_VITA_ACTION_DATACENTER){b->x=64;b->y=server_y;b->width=510;b->height=46;server_y+=52;}
+        else if(b->id==PLUS_VITA_ACTION_DC_PREVIOUS||b->id==PLUS_VITA_ACTION_DC_NEXT){b->x=b->id==PLUS_VITA_ACTION_DC_PREVIOUS?64:324;b->y=nav_y;b->width=250;b->height=40;}
+        else if(b->id==PLUS_VITA_ACTION_BACK){b->x=598;b->y=438;b->width=298;b->height=46;}
+        else {b->x=598;b->y=settings_y;b->width=298;b->height=46;settings_y+=56;}
+    }
  #endif
 	app->view=view;
 }
@@ -1565,7 +1576,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			[PLUS_VITA_PLAY_STAGE_PS3_SAMPLE] =
 				"Collecting a PS3 stream sample for up to 60 seconds.\nNo gameplay will appear. Circle cancels."
 		};
-		if(event.play_stage < sizeof(stages)/sizeof(stages[0])) view->body=stages[event.play_stage];
+		if(event.play_stage < sizeof(stages)/sizeof(stages[0])) {view->body=stages[event.play_stage];view->play_stage=event.play_stage;}
 		return effect;
 	}
 #if PLUS_VITA_ADAPTIVE_STREAM

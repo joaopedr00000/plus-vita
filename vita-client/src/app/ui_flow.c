@@ -78,7 +78,12 @@ PlusVitaAppView view=plus_vita_app_view(flow->app);
 			plus_vita_covers_request(flow->covers,urls,count);
 		}
 	}
-	flow->preview_screen=view.screen;flow->preview_dragging=dragging;
+	if(PLUS_VITA_ADAPTIVE_STREAM&&view.screen==PLUS_VITA_APP_CATALOGUE&&game&&!dragging&&strlen(game->name)>38&&flow->now_us>=flow->preview_since+2000000u){
+        /* Redraw at marquee steps only, without affecting focus or network. */
+        static const uint64_t period=240000u;
+        if(flow->now_us/period!=flow->marquee_tick){flow->marquee_tick=flow->now_us/period;changed=true;}
+    }
+    flow->preview_screen=view.screen;flow->preview_dragging=dragging;
 	flow->dirty|=changed;return changed;
 }
 
@@ -250,6 +255,14 @@ bool plus_vita_ui_flow_paint(PlusVitaUiFlow *flow, PlusVitaFont *font, uint32_t 
 	view.battery_valid=flow->battery_valid;view.battery_percent=flow->battery_percent;
 	view.network_known=flow->network_known;view.network_connected=flow->network_connected;
 	view.preview_eligible=flow->preview_eligible;
+#if PLUS_VITA_ADAPTIVE_STREAM
+    if(view.screen==PLUS_VITA_APP_CATALOGUE&&view.detail&&strlen(view.detail->name)>38&&flow->now_us>=flow->preview_since+2000000u){
+        unsigned chars=0;for(const unsigned char *p=(const unsigned char *)view.detail->name;*p;p++)if((*p&0xc0u)!=0x80u)chars++;
+        unsigned shift=chars>30?chars-30:0;
+        if(shift)view.preview_title_offset=(unsigned)((flow->now_us-flow->preview_since-2000000u)/240000u)%(shift+9u);
+        if(view.preview_title_offset>shift)view.preview_title_offset=shift;
+    }
+#endif
 	view.touch_pressed=capture_current(flow,&view);
 	view.pressed_index=flow->touch_index;
 	plus_vita_app_paint_with_resources(font, pixels, pitch, &view, flow->covers, flow->branding);

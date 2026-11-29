@@ -221,12 +221,15 @@ static void library_status(Canvas *d,const PlusVitaAppView *v)
 {
 	uint32_t ink=v->network_connected?MENU_WHITE:MENU_MUTED;
 	if(v->network_known){
-		for(int y=-13;y<=-2;y++)for(int x=-13;x<=13;x++){
-			int q=x*x+y*y;
-			if((q>=121&&q<=169)||(q>=49&&q<=81))rectangle(d,787+x,22+y,1,1,ink);
-		}
-		rectangle(d,785,21,4,3,ink);
-		if(!v->network_connected)line(d,777,8,797,24,2,RGB(190,100,85));
+        /* Three concentric rounded Wi-Fi arcs with a circular dot.
+         * Connection status, not an invented RSSI measurement. */
+        for(int y=-17;y<=-3;y++)for(int x=-18;x<=18;x++){
+            int q=x*x+y*y;
+            if(y<0&&x*x<=y*y*2&&((q>=225&&q<=324)||(q>=100&&q<=144)||(q>=25&&q<=49)))
+                rectangle(d,787+x,27+y,1,1,ink);
+        }
+        for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++)if(x*x+y*y<=5)rectangle(d,787+x,27+y,1,1,ink);
+        if(!v->network_connected)line(d,775,9,799,29,2,RGB(190,100,85));
 	}
 	char buf[24];
 	if(v->clock_valid){snprintf(buf,sizeof(buf),"%02u:%02u",v->clock_hour,v->clock_minute);text(d,buf,810,7,TEXT_HINT,60,26,false,MENU_WHITE);}
@@ -257,7 +260,19 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 		else rectangle(d,b->x+8,b->y+b->height-1,b->width-16,1,RGB(51,51,53));
 		const PlusVitaCoverImage *art=game?plus_vita_covers_find(covers,game->cover_url):NULL;
 		library_art(d,art,b->x+7,b->y+4,67,42,true);
-		text(d,b->label,b->x+87,b->y+6,TEXT_HINT,222,38,true,MENU_WHITE);
+        if(!art||art->state!=PLUS_VITA_COVER_READY){
+            int x=b->x+40,y=b->y+25;
+            outline(d,x-12,y-9,24,18,4,RGB(91,91,96),RGB(30,30,33),RGB(25,25,27));
+            line(d,x-8,y+4,x-2,y-2,1,MENU_MUTED);line(d,x-2,y-2,x+3,y+4,1,MENU_MUTED);
+            line(d,x+3,y+4,x+8,y-1,1,MENU_MUTED);
+        }
+		const char *label=b->label;
+        if(chosen&&v->preview_title_offset&&label){
+            unsigned step=v->preview_title_offset;
+            while(step--&&*label){label++;while(((unsigned char)*label&0xc0u)==0x80u)label++;}
+            if(!*label)label=b->label;
+        }
+		text(d,label,b->x+87,b->y+6,TEXT_HINT,222,38,true,MENU_WHITE);
 		if(game&&game->platform[0]){
 			outline(d,b->x+315,b->y+13,43,23,7,chosen?readable(d,MENU_ACCENT):RGB(111,111,115),RGB(26,26,28),RGB(18,18,20));
 			text(d,game->platform,b->x+323,b->y+14,TEXT_MICRO,32,22,false,MENU_WHITE);
@@ -367,7 +382,8 @@ static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCover
 	if(v->list_total>v->list_count&&v->list_count){
 		int thumb=(int)((size_t)v->list_height*v->list_count/v->list_total);if(thumb<8)thumb=8;
 		int offset=(int)((size_t)(v->list_height-thumb)*v->list_first/(v->list_total-v->list_count));
-		round_gradient(d,386,v->list_y+offset,6,thumb,3,RGB(118,118,120),RGB(95,95,98));
+		round_gradient(d,385,v->list_y,8,v->list_height,4,RGB(42,42,45),RGB(28,28,30));
+        round_gradient(d,385,v->list_y+offset,8,thumb,4,primary(d,RGB(255,216,125)),secondary(d,RGB(185,137,44)));
 	}
 	bool ps5=v->detail?(v->detail->ps5_stream_id[0]||pv_catalog_platform(v->detail->platform)==3):v->platform_filter==3;
 	if(v->detail){
@@ -391,7 +407,7 @@ static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCover
 		text(d,g->ps2_classic?"PS2":g->platform[0]?g->platform:localized(d,"Not specified"),789,303,TEXT_HINT,147,23,false,MENU_WHITE);
 		text(d,localized(d,"Game ID:"),678,326,TEXT_HINT,105,23,false,MENU_MUTED);
 		text(d,g->launch_id_valid?g->id:localized(d,"Unavailable"),789,326,TEXT_MICRO,147,23,false,MENU_WHITE);
-		text(d,localized(d,g->in_library?"In your library - access checked at launch":"Playtime: unavailable | Trophies: unavailable"),678,350,TEXT_MICRO,258,34,true,g->in_library?readable(d,MENU_ACCENT):MENU_MUTED);
+		if(g->in_library)text(d,localized(d,"In your library - access checked at launch"),678,350,TEXT_MICRO,258,34,true,readable(d,MENU_ACCENT));
 	}else{
 		text(d,localized(d,v->title?v->title:"No cloud games found."),24,145,TEXT_BODY,350,100,true,MENU_BODY);
 		if(ps5)text(d,localized(d,"PS5 streaming is not available yet. Support is planned."),418,150,TEXT_BODY,510,100,true,readable(d,MENU_ACCENT));
@@ -512,7 +528,7 @@ static void menu_chrome(Canvas *d,const PlusVitaAppView *v)
     rectangle(d,0,497,960,47,RGB(10,10,12));rectangle(d,0,497,960,1,RGB(105,105,109));
     menu_footer(d,v);
 }
-static void menu_paint(Canvas *d,const PlusVitaAppView *v)
+static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)
 {
     menu_chrome(d,v);
     if(v->screen==PLUS_VITA_APP_FILTER_DIALOG){
@@ -529,6 +545,49 @@ static void menu_paint(Canvas *d,const PlusVitaAppView *v)
         text(d,v->body,608,216,TEXT_HINT,316,226,true,MENU_BODY);
         rectangle(d,608,450,316,1,RGB(73,73,77));
         text(d,localized(d,"Applies to the next stream"),608,457,TEXT_MICRO,316,27,false,MENU_MUTED);
+    }else if(v->screen==PLUS_VITA_APP_AUTHORIZING){
+        int bottom=v->action_count?v->actions[0].y-12:480;
+        outline(d,48,84,864,bottom-84,13,RGB(87,87,92),RGB(30,30,33),RGB(16,16,18));
+        if(v->detail){
+            const PlusVitaCoverImage *art=plus_vita_covers_find(covers,v->detail->cover_url);
+            outline(d,66,104,150,204,10,primary(d,MENU_ACCENT),RGB(22,22,24),RGB(22,22,24));
+            library_art(d,art,70,108,142,196,false);
+            text(d,v->detail->name,236,106,TEXT_TITLE,650,66,true,MENU_WHITE);
+            text(d,v->body,236,180,TEXT_COMPACT,650,90,true,MENU_BODY);
+            if(v->play_stage<=5){
+                for(unsigned i=0;i<6;i++){
+                    uint32_t color=i<v->play_stage?readable(d,MENU_ACCENT):i==v->play_stage?primary(d,MENU_ACCENT):RGB(64,64,68);
+                    rounded(d,238+(int)i*105,284,96,7,color);
+                }
+            }
+        }else{
+            ring(d,96,145,23,3,readable(d,MENU_ACCENT));ring(d,96,145,11,2,MENU_MUTED);
+            text(d,v->body,138,115,TEXT_BODY,738,bottom-140,true,MENU_BODY);
+        }
+    }else if(v->screen==PLUS_VITA_APP_DATACENTERS){
+        outline(d,48,80,864,132,12,RGB(91,91,96),RGB(30,30,33),RGB(14,14,16));
+        text(d,v->body,64,94,TEXT_HINT,832,108,true,MENU_BODY);
+        outline(d,48,218,538,270,10,RGB(73,73,77),RGB(23,23,26),RGB(15,15,17));
+        outline(d,588,218,324,270,10,RGB(73,73,77),RGB(23,23,26),RGB(15,15,17));
+    }else if(v->screen==PLUS_VITA_APP_ERROR||v->screen==PLUS_VITA_APP_STREAM_STOPPED||v->screen==PLUS_VITA_APP_DETAILS){
+        int bottom=v->action_count?v->actions[0].y-10:480;
+        outline(d,48,80,864,bottom-80,12,RGB(91,91,96),RGB(30,30,33),RGB(14,14,16));
+        char message[768];snprintf(message,sizeof(message),"%s",v->body?v->body:"");
+        if(v->diagnostic){char *p=strstr(message,v->diagnostic);if(p)*p=0;}
+        const char *body=message;
+        if(v->detail&&v->screen==PLUS_VITA_APP_DETAILS){const char *next=strchr(body,'\n');if(next)body=next+1;}
+        if(v->screen!=PLUS_VITA_APP_DETAILS||v->diagnostic){
+            ring(d,82,115,15,2,RGB(222,154,91));text(d,"!",79,102,TEXT_CONTROL,18,30,false,RGB(222,154,91));
+        }
+        int body_height=v->diagnostic?(bottom-80)/2-24:bottom-106;
+        text(d,body,112,96,TEXT_COMPACT,778,body_height,true,MENU_BODY);
+        if(v->diagnostic){
+            int y=96+body_height;
+            rectangle(d,64,y,832,1,RGB(91,91,96));
+            char diag[300];snprintf(diag,sizeof(diag),"%s",v->diagnostic);
+            for(char *p=diag;*p;p++)if(*p=='|')*p='\n';
+            text(d,diag,70,y+10,TEXT_HINT,820,bottom-y-13,true,readable(d,MENU_ACCENT));
+        }
     }else if(v->screen==PLUS_VITA_APP_ACCOUNT||v->screen==PLUS_VITA_APP_SETUP){
         outline(d,18,78,508,412,12,RGB(91,91,96),RGB(30,30,33),RGB(14,14,16));
         text(d,v->title?v->title:"VitaPlus",36,94,TEXT_TITLE,474,44,false,MENU_WHITE);
@@ -592,7 +651,7 @@ void plus_vita_app_paint_with_resources(PlusVitaFont *font,uint32_t *pixels,int 
 	canvas.primary=pv_theme_pixel(view->theme_primary);canvas.secondary=pv_theme_pixel(view->theme_secondary);
 	(void)branding;
 	if(view->screen==PLUS_VITA_APP_CATALOGUE){library_paint(display,view,covers);return;}
-	if(view->screen!=PLUS_VITA_APP_FONT_COMPARISON){menu_paint(display,view);return;}
+	if(view->screen!=PLUS_VITA_APP_FONT_COMPARISON){menu_paint(display,view,covers);return;}
     menu_chrome(display,view);
 #else
 	const uint32_t *background=plus_vita_branding_background(branding);

@@ -12,6 +12,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <unistd.h>
+#include <sys/stat.h>
 static atomic_bool block,entered;
 static atomic_uint downloads;
 static void pause_poll(void) { const struct timespec t={.tv_nsec=1000000}; nanosleep(&t,NULL); }
@@ -86,7 +87,16 @@ int main(void)
 	plus_vita_covers_request(covers,&a,1);finish(covers);
 	assert(plus_vita_covers_find(covers,a)->state==PLUS_VITA_COVER_READY);
 	assert(atomic_load(&downloads)==before+2);assert(plus_vita_covers_close(covers));
-	assert(!unlink(file));assert(!rmdir(directory));
+	/* A sparse fixture exercises the real 300 MB cap without allocating 300 MB. */
+    char large[320],keep[320];snprintf(large,sizeof(large),"%s/0000000000000000-0000000000000000.pvc",directory);
+    snprintf(keep,sizeof(keep),"%s/do-not-delete.txt",directory);
+    FILE *huge=fopen(large,"wb");assert(huge);assert(ftruncate(fileno(huge),300000000)==0);assert(fclose(huge)==0);
+    FILE *other=fopen(keep,"wb");assert(other);assert(fclose(other)==0);
+    covers=plus_vita_covers_create_cached(directory);assert(covers);
+    plus_vita_covers_request(covers,&a,1);finish(covers);assert(plus_vita_covers_find(covers,a)->state==PLUS_VITA_COVER_READY);
+    assert(atomic_load(&downloads)==before+3);assert(plus_vita_covers_close(covers));
+    assert(access(large,F_OK)!=0&&access(keep,F_OK)==0);
+    assert(!unlink(keep));assert(!unlink(file));assert(!rmdir(directory));
 	puts("covers: real decode, persistent cache reuse, corrupt-cache recovery, cancellation and stale reset passed");
 }
 

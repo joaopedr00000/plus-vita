@@ -68,6 +68,8 @@ typedef struct {
 	unsigned comparison_page;
 	bool touch_pressed;
 	bool preview_eligible;
+    unsigned preview_title_offset,play_stage;
+    const char *diagnostic;
 	size_t pressed_index;
 	unsigned controls_page;
 	PlusVitaControlDevice control_device;

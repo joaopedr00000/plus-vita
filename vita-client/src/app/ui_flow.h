@@ -26,7 +26,7 @@ typedef struct {
 	bool transition_active;
 	uint64_t now_us, transition_started_us;
 	/* Selection identity belongs to the account, never to a visible row or URL alone. */
-	uint64_t artwork_epoch, preview_since;
+	uint64_t artwork_epoch, preview_since, marquee_tick;
 	bool artwork_initialized, preview_valid, preview_eligible, preview_requested;
 	bool preview_dragging, artwork_completed;
 	PlusVitaAppScreen preview_screen;

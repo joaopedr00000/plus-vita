@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include <errno.h>
 #include <sys/stat.h>
-#define COVER_DISK_SLOTS 64u
+#include <dirent.h>
+#define COVER_DISK_SLOTS 64u /* legacy read fallback */
+#define COVER_DISK_LIMIT UINT64_C(300000000)
 #define COVER_RAM_SLOTS 12u
 #define COVER_CACHE_MAGIC UINT64_C(0x5056434f56455231)
 struct plus_vita_covers_t {
@@ -20,11 +22,14 @@ struct plus_vita_covers_t {
 	unsigned next, generation, job_generation;
 	PlusVitaArtworkResult last_result;
 	char directory[256];
+    uint64_t disk_bytes;
+    bool disk_scanned,disk_disabled;
 };
 /* A fixed-size direct-mapped cache, private to this device. Fingerprints
  * identify public URLs without writing the URL, account data or query string.
  * They are cache keys/checksums, not an authentication or encryption scheme.
- * At most 64 decoded images (~4 MiB) plus one temporary file. */
+ * Unique filenames avoid direct-map collisions. Disk is capped at 300 MB;
+ * the 12-slot RAM cache remains unchanged. */
 static uint64_t cache_hash(const void *data,size_t bytes,bool reverse)
 {
 	const unsigned char *p=data;
@@ -44,14 +49,53 @@ static bool cache_path(const PlusVitaCovers *covers,char path[320],uint64_t keys
 	keys[1]=cache_hash(covers->output.url,len,false);
 	keys[2]=cache_hash(covers->output.url,len,true);
 	keys[3]=0;
-	int n=snprintf(path,320,"%s/%02u.pvc",covers->directory,(unsigned)(keys[1]%COVER_DISK_SLOTS));
+	int n=snprintf(path,320,"%s/%016llx-%016llx.pvc",covers->directory,(unsigned long long)keys[1],(unsigned long long)keys[2]);
 	return n>0 && n<320;
+}
+/* Only our exact legacy or fingerprint filenames are eligible for cleanup. */
+static bool cache_name(const char *s,bool *tmp)
+{
+    size_t n=strlen(s);*tmp=n>4&&!strcmp(s+n-4,".tmp");if(*tmp)n-=4;
+    if(n<4||memcmp(s+n-4,".pvc",4))return false;
+    n-=4;
+    if(n==2)return s[0]>='0'&&s[0]<='6'&&s[1]>='0'&&s[1]<='9';
+    if(n!=33||s[16]!='-')return false;
+    for(size_t i=0;i<n;i++)if(i!=16&&!((s[i]>='0'&&s[i]<='9')||(s[i]>='a'&&s[i]<='f')))return false;
+    return true;
+}
+static bool cache_scan(PlusVitaCovers *covers,bool purge)
+{
+    DIR *dir=opendir(covers->directory);if(!dir)return false;
+    struct dirent *item;uint64_t bytes=0;bool ok=true;
+    while((item=readdir(dir))){
+        bool tmp=false;if(!cache_name(item->d_name,&tmp))continue;
+        char path[336];int n=snprintf(path,sizeof(path),"%s/%s",covers->directory,item->d_name);
+        if(n<=0||(size_t)n>=sizeof(path)){ok=false;continue;}
+        struct stat st;if(stat(path,&st)!=0){ok=false;continue;}
+        if(!S_ISREG(st.st_mode)||st.st_size<0)continue;
+        if(purge||tmp){if(remove(path)!=0){ok=false;bytes+=(uint64_t)st.st_size;}}
+        else bytes+=(uint64_t)st.st_size;
+    }
+    closedir(dir);covers->disk_bytes=bytes;return ok;
+}
+static bool cache_prepare(PlusVitaCovers *covers)
+{
+    if(covers->disk_disabled)return false;
+    if(!covers->disk_scanned){
+        covers->disk_scanned=true;
+        if(!cache_scan(covers,false)||(covers->disk_bytes>=COVER_DISK_LIMIT&&!cache_scan(covers,true))){
+            covers->disk_disabled=true;return false;
+        }
+    }
+    return true;
 }
 static bool cache_read(PlusVitaCovers *covers)
 {
 	char path[320];uint64_t expected[4],actual[4];
-	if(!cache_path(covers,path,expected))return false;
-	FILE *f=fopen(path,"rb");if(!f)return false;
+	if(!cache_path(covers,path,expected)||!cache_prepare(covers))return false;
+	FILE *f=fopen(path,"rb");
+    if(!f){int n=snprintf(path,sizeof(path),"%s/%02u.pvc",covers->directory,(unsigned)(expected[1]%COVER_DISK_SLOTS));if(n<=0||(size_t)n>=sizeof(path))return false;f=fopen(path,"rb");}
+    if(!f)return false;
 	bool ok=fread(actual,sizeof(actual),1,f)==1 &&
 		!memcmp(actual,expected,3*sizeof(uint64_t)) &&
 		fread(covers->output.pixels,sizeof(covers->output.pixels),1,f)==1 &&
@@ -62,7 +106,11 @@ static bool cache_read(PlusVitaCovers *covers)
 static void cache_write(PlusVitaCovers *covers)
 {
 	char path[320],temporary[336];uint64_t keys[4];
-	if(atomic_load(&covers->cancel) || !cache_path(covers,path,keys))return;
+	if(atomic_load(&covers->cancel) || !cache_path(covers,path,keys)||!cache_prepare(covers))return;
+    const uint64_t entry=sizeof(keys)+sizeof(covers->output.pixels);
+    /* Include the in-flight temporary file in the cap, then start fresh. */
+    if(covers->disk_bytes>=COVER_DISK_LIMIT-entry){if(!cache_scan(covers,true)){covers->disk_disabled=true;return;}}
+    struct stat old;uint64_t previous=stat(path,&old)==0&&S_ISREG(old.st_mode)&&old.st_size>0?(uint64_t)old.st_size:0;
 	int n=snprintf(temporary,sizeof(temporary),"%s.tmp",path);
 	if(n<=0 || (size_t)n>=sizeof(temporary))return;
 	keys[3]=cache_hash(covers->output.pixels,sizeof(covers->output.pixels),false);
@@ -73,7 +121,10 @@ static void cache_write(PlusVitaCovers *covers)
 	if(fclose(f)!=0)ok=false;
 	if(ok && !atomic_load(&covers->cancel)){
 		/* Some Vita filesystems cannot rename over an existing cache slot. */
-		if(rename(temporary,path)!=0){remove(path);rename(temporary,path);}
+		bool written=rename(temporary,path)==0;
+        if(!written){remove(path);written=rename(temporary,path)==0;}
+        if(written)covers->disk_bytes=(covers->disk_bytes>=previous?covers->disk_bytes-previous:0)+entry;
+        else {covers->disk_scanned=false;}
 	}
 	remove(temporary);
 }
