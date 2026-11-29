@@ -647,7 +647,7 @@ static PlusVitaAppEffect operation(PlusVitaApp *app, PlusVitaAppEffectKind kind,
 	if(cancel) { app->view.actions[0] = (PlusVitaAppButton){ PLUS_VITA_ACTION_BACK, "Cancel", 64, 444, 832, 52 }; app->view.action_count = 1; }
 	if(PLUS_VITA_ADAPTIVE_STREAM&&kind==PLUS_VITA_EFFECT_PLAY&&app->matches_count){
         app->view.detail=&app->catalogue[app->matches[app->catalogue_selection]];
-        app->view.title=app->view.detail->name;app->view.subtitle="CLOUD CATALOGUE";
+        app->view.title="Cloud streaming";app->view.subtitle="CLOUD CATALOGUE";
     }
     if(kind==PLUS_VITA_EFFECT_EDIT_SEARCH) { app->view.title="Search your games."; app->view.subtitle="CATALOGUE SEARCH"; }
 	if(kind==PLUS_VITA_EFFECT_EDIT_PRIMARY||kind==PLUS_VITA_EFFECT_EDIT_SECONDARY){app->view.title="Appearance";app->view.subtitle="SETTINGS AND HELP";}

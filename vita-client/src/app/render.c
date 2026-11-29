@@ -239,6 +239,17 @@ static void library_status(Canvas *d,const PlusVitaAppView *v)
 		rectangle(d,927,11,(int)(22u*(v->battery_percent>100?100:v->battery_percent)/100u),10,readable(d,MENU_ACCENT));
 	}
 }
+static void theme_button_text(Canvas *d,const char *value,int x,int y,TextRole role,int w,int h,bool wrap,uint32_t ink,bool filled)
+{
+    if(filled&&d->custom&&pv_theme_ink(d->primary)!=pv_theme_ink(d->secondary)){
+        uint32_t shadow=ink==0xff0d1113u?RGB(245,245,245):RGB(12,12,14);
+        text(d,value,x-1,y,role,w,h,wrap,shadow);
+        text(d,value,x+1,y,role,w,h,wrap,shadow);
+        text(d,value,x,y-1,role,w,h,wrap,shadow);
+        text(d,value,x,y+1,role,w,h,wrap,shadow);
+    }
+    text(d,value,x,y,role,w,h,wrap,ink);
+}
 /* One native button surface for the library and every general menu.
  * Preserve the library's exact colors, corner radii and focus treatment. */
 static void catalogue_button_surface(Canvas *d,const PlusVitaAppButton *b,bool focus,bool filled,int rad)
@@ -296,11 +307,11 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 		bool ps5=v->detail&&(v->detail->ps5_stream_id[0]||pv_catalog_platform(v->detail->platform)==3);
 		if(ps5){
 			round_gradient(d,b->x+2,b->y+2,b->width-4,b->height-4,7,primary(d,RGB(255,216,126)),secondary(d,RGB(185,137,44)));
-			text(d,label,b->x+15,b->y+10,TEXT_CONTROL,b->width-30,34,false,(d->custom?pv_theme_ink(mix(d->primary,d->secondary,128)):MENU_INK));
-		}else text(d,label,cx+15,b->y+8,TEXT_TITLE,b->width-115,38,false,(d->custom?pv_theme_ink(mix(d->primary,d->secondary,128)):MENU_INK));
+			theme_button_text(d,label,b->x+15,b->y+10,TEXT_CONTROL,b->width-30,34,false,catalogue_button_ink(d,true),true);
+		}else theme_button_text(d,label,cx+15,b->y+8,TEXT_TITLE,b->width-115,38,false,catalogue_button_ink(d,true),true);
 	}else {
 		int inset=filter?15:10;
-		text(d,label,b->x+inset,b->y+3,filter?TEXT_HINT:TEXT_MICRO,b->width-inset-5,b->height-4,false,catalogue_button_ink(d,filled));
+		theme_button_text(d,label,b->x+inset,b->y+3,filter?TEXT_HINT:TEXT_MICRO,b->width-inset-5,b->height-4,false,catalogue_button_ink(d,filled),filled);
 	}
 }
 /* Shared native PlayStation glyph: exactly the catalogue's rim and colors. */
@@ -318,7 +329,9 @@ static void footer(Canvas *d,const PlusVitaAppView *v)
 	static const int starts[]={600,703,800,878};
 	for(unsigned j=0;j<4;j++){
 		int x=starts[j];control_glyph(d,x,520,j);
-		text(d,localized(d,labels[j]),x+17,509,TEXT_HINT,(j==3?960:starts[j+1])-x-18,28,false,MENU_WHITE);
+		const char *label=localized(d,labels[j]);
+        int room=(j==3?960:starts[j+1])-x-18;
+        text(d,label,x+17,509,strlen(label)>8?TEXT_MICRO:TEXT_HINT,room,28,false,MENU_WHITE);
 	}
 }
 /* The selected cover is the only source for the watermark. Use the
@@ -442,7 +455,7 @@ static void menu_card(Canvas *d,const PlusVitaAppView *v,size_t index)
     /* Native PVF glyph metrics can be taller than the nominal pixel size.
      * Leave nearly the entire row available for accents and descenders. */
     int inset=b->height>=52?8:b->height>=44?5:2;
-    text(d,b->label,b->x+15,b->y+inset,role,b->width-30-reserve,b->height-inset-2,false,catalogue_button_ink(d,filled));
+    theme_button_text(d,b->label,b->x+15,b->y+inset,role,b->width-30-reserve,b->height-inset-2,false,catalogue_button_ink(d,filled),filled);
 }
 /* Hints are already localized in the view. Match complete known hints only;
  * informational notices are not interpreted as button commands. */

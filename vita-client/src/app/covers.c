@@ -58,7 +58,7 @@ static bool cache_name(const char *s,bool *tmp)
     size_t n=strlen(s);*tmp=n>4&&!strcmp(s+n-4,".tmp");if(*tmp)n-=4;
     if(n<4||memcmp(s+n-4,".pvc",4))return false;
     n-=4;
-    if(n==2)return s[0]>='0'&&s[0]<='6'&&s[1]>='0'&&s[1]<='9';
+    if(n==2)return s[0]>='0'&&s[0]<='6'&&s[1]>='0'&&s[1]<='9'&&(s[0]!='6'||s[1]<='3');
     if(n!=33||s[16]!='-')return false;
     for(size_t i=0;i<n;i++)if(i!=16&&!((s[i]>='0'&&s[i]<='9')||(s[i]>='a'&&s[i]<='f')))return false;
     return true;
