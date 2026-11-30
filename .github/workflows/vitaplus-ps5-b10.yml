@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 concurrency:
   group: vitaplus-b10-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg libavcodec-dev libavutil-dev libswscale-dev libmbedtls-dev libjson-c-dev libfreetype6-dev libpng-dev zlib1g-dev
       - name: Offline HEVC guards and actual decoding
@@ -64,15 +64,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
           persist-credentials: false
       - name: Build dependencies
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/external/pylux"
+          # Only the nested libraries actually compiled by the Vita client.
+          for attempt in 1 2 3; do
+            if git -C external/pylux submodule update --init -- third-party/nanopb third-party/gf-complete third-party/jerasure; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+          test -f external/pylux/third-party/nanopb/pb_encode.c
+          test -f external/pylux/third-party/gf-complete/src/gf.c
+          test -f external/pylux/third-party/jerasure/src/jerasure.c
           sh tools/build-vita-curl-mbedtls.sh "$PWD/build/curl-mbedtls"
           test -f "$VITASDK/arm-vita-eabi/include/SDL2/SDL.h" || vdpm install sdl2
           sh tools/build-vita-hevc.sh "$PWD/build/ffmpeg"
-      - name: Configure B9
+      - name: Configure B10
         env:
           HEVC: ${{ matrix.hevc }}
         run: |
