@@ -30,6 +30,23 @@ option(PLUS_VITA_TEST_007_B4 "Package VitaPlus v0.0.7 B4 Portal AVC experiment" 
 option(PLUS_VITA_TEST_007_B5 "Package VitaPlus v0.0.7 B5 Portal authorization diagnostics" OFF)
 option(PLUS_VITA_TEST_007_B6 "Package VitaPlus v0.0.7 B6 media recovery" OFF)
 option(PLUS_VITA_TEST_007_B8 "Package VitaPlus v0.0.7 B8 touchpad and motion" OFF)
+option(PLUS_VITA_TEST_007_B9 "Build isolated PS5 codec experiment" OFF)
+option(PLUS_VITA_HEVC_REQUEST "Request PS5 HEVC rather than experimental AVC" OFF)
+set(PLUS_VITA_FFMPEG_ROOT "" CACHE PATH "Static Vita FFmpeg HEVC install")
+set(PLUS_VITA_HEVC OFF)
+if(PLUS_VITA_TEST_007_B9)
+  if(NOT PLUS_VITA_TEST_007_B8 OR NOT PLUS_VITA_PS5_EXPERIMENTAL)
+    message(FATAL_ERROR "B9 requires B8 graphical experimental PS5 profile")
+  endif()
+  if(NOT EXISTS "${PLUS_VITA_FFMPEG_ROOT}/lib/libavcodec.a" OR
+     NOT EXISTS "${PLUS_VITA_FFMPEG_ROOT}/lib/libavutil.a" OR
+     NOT EXISTS "${PLUS_VITA_FFMPEG_ROOT}/lib/libswscale.a")
+    message(FATAL_ERROR "B9 requires isolated static FFmpeg build")
+  endif()
+  set(PLUS_VITA_HEVC ON)
+elseif(PLUS_VITA_HEVC_REQUEST)
+  message(FATAL_ERROR "HEVC request is B9-only")
+endif()
 set(PLUS_VITA_CURL_ROOT "" CACHE PATH "Isolated Vita libcurl built with Mbed TLS")
 set(PLUS_VITA_RELEASE_VERSION "v000" CACHE STRING "Distribution version (v000 or v002)")
 if(NOT PLUS_VITA_RELEASE_VERSION MATCHES "^(v000|v002)$")
@@ -226,6 +243,20 @@ if(PLUS_VITA_TEST_007_B8)
   set(VITA_VERSION "00.42")
   set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b8")
   set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B8")
+endif()
+if(PLUS_VITA_TEST_007_B9)
+  set(VITA_VERSION "00.43")
+  if(PLUS_VITA_HEVC_REQUEST)
+    set(VITA_APP_NAME "VitaPlus B9 HEVC")
+    set(VITA_TITLEID "PVPS5H009")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-hevc")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 HEVC")
+  else()
+    set(VITA_APP_NAME "VitaPlus B9 AVC")
+    set(VITA_TITLEID "PVPS5A009")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-avc")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 AVC")
+  endif()
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
   set(VITA_APP_NAME "Plus-Vita PS3 Test")
@@ -840,6 +871,7 @@ if(PLUS_VITA_PS5_EXPERIMENTAL)
   string(REPLACE "${PV_PORTAL_OAUTH_OLD}" "${PV_PORTAL_OAUTH_NEW}" PLUS_VITA_GAIKAI_TEXT "${PLUS_VITA_GAIKAI_TEXT}")
   # Vita has no hardware HEVC decoder. Advertise only its supported AVC mode;
   # this is an experimental capability request, NOT a proven PS5 service profile.
+  if(NOT PLUS_VITA_HEVC_REQUEST)
   foreach(PV_PROFILE IN ITEMS "hw5.0" "hevc_hw4")
     string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_PROFILE}" PV_POS)
     if(PV_POS EQUAL -1)
@@ -847,6 +879,7 @@ if(PLUS_VITA_PS5_EXPERIMENTAL)
     endif()
     string(REPLACE "${PV_PROFILE}" "hw4.1" PLUS_VITA_GAIKAI_TEXT "${PLUS_VITA_GAIKAI_TEXT}")
   endforeach()
+  endif()
 endif()
 # Keep transport failures distinct from service rejection. Only the auth preflight
 # can classify a confirmed credential rejection. Never write the server body.
@@ -1614,6 +1647,18 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	ScePvf_stub
   SceVideodec_stub
 )
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+  PLUS_VITA_HEVC=$<BOOL:${PLUS_VITA_HEVC}>
+  PLUS_VITA_HEVC_REQUEST=$<BOOL:${PLUS_VITA_HEVC_REQUEST}>)
+if(PLUS_VITA_HEVC)
+  target_sources(${PROJECT_NAME} PRIVATE src/platform/hevc_sw.c)
+  target_include_directories(${PROJECT_NAME} PRIVATE "${PLUS_VITA_FFMPEG_ROOT}/include")
+  target_link_libraries(${PROJECT_NAME} PRIVATE
+    "${PLUS_VITA_FFMPEG_ROOT}/lib/libavcodec.a"
+    "${PLUS_VITA_FFMPEG_ROOT}/lib/libswscale.a"
+    "${PLUS_VITA_FFMPEG_ROOT}/lib/libavutil.a" pthread m z)
+endif()
 
 vita_create_self(${PROJECT_NAME}.self ${PROJECT_NAME} UNSAFE)
 vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} ${PROJECT_NAME}.self
