@@ -129,7 +129,7 @@ static void *allocate(void *context)
 	plus_vita_diagnostic_event("allocation.begin",0);
     plus_vita_diagnostic_event("video.request_kbps",config.bitrate_kbps);
     plus_vita_diagnostic_event("video.request_height",config.resolution);
-    if(ps5)plus_vita_diagnostic_event("video.request_fps",60); /* Target, not negotiated FPS. */
+    if(ps5)plus_vita_diagnostic_event("video.target_fps",60); /* Target, not negotiated FPS. */
     const unsigned mode=pv_cloud_client_mode(ps5,job->stream_options);
 #if defined(__vita__) && PLUS_VITA_PS5_EXPERIMENTAL
     plus_vita_set_portal_envelope(mode==2u);
