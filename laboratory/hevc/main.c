@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include <stdint.h>
 #include <debugScreen.h>
 #include <psp2/ctrl.h>
 #include <psp2/power.h>
@@ -8,7 +9,6 @@
 #include "video_present_vita.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdint.h>
 #include <string.h>
 static FILE *out;
 static int stop(void){SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);return !!(p.buttons&SCE_CTRL_CIRCLE);}
