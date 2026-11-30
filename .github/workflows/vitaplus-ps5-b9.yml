@@ -26,6 +26,8 @@ jobs:
         run: |
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined vita-client/tests/test_hevc_annexb.c -o /tmp/hevc-guard
           /tmp/hevc-guard
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined $(pkg-config --cflags json-c) vita-client/tests/test_cloud_response.c $(pkg-config --libs json-c) -o /tmp/cloud-response
+          /tmp/cloud-response
           cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_hevc_sw.c vita-client/src/platform/hevc_sw.c $(pkg-config --cflags --libs libavcodec libavutil libswscale) -o /tmp/hevc-decode
           python3 tools/generate-hevc-test.py /tmp/hevc-fixtures
           for clip in /tmp/hevc-fixtures/*.pvf; do /tmp/hevc-decode "$clip"; done
@@ -94,7 +96,7 @@ jobs:
         run: |
           cmake --build build/b9 --parallel 2
           mkdir -p dist
-          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b9-$VARIANT.vpk"
+          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b9-$VARIANT-auth2.vpk"
           cp release/v0.0.7-b9-experimental.md dist/
           if [ "$VARIANT" = HEVC ]; then
             cp build/hevc-lab/VitaPlus-HEVC-Lab.vpk dist/
@@ -108,6 +110,6 @@ jobs:
           (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-B9-${{ matrix.variant }}-experimental
+          name: VitaPlus-B9-${{ matrix.variant }}-auth2-experimental
           path: dist/
           if-no-files-found: error
