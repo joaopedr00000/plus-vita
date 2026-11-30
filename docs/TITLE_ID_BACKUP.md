@@ -1,0 +1,3 @@
+# Next update: migration
+
+Close old app. Use VitaShell USB or copy FTP files into a PC ux0 layout. Run `python scripts/backup_legacy.py /path/to/ux0 /encrypted-drive/legacy.zip --private-destination`. This saves old app and laboratory IDs, title savedata and all data/plus-vita* files (including credentials). The ZIP is not encrypted; use encrypted private local storage, never share or upload it. The script checks ZIP integrity and SHA-256; keep the old VPK separately. The first-launch screen lets you exit for backup, confirm backup or continue without it. Nothing is deleted or automatically transferred. Sign in again. New data prefix: ux0:data/vitaplus-fork. This is not a full console backup. Source only; build and hardware tests pending.

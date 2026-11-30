@@ -99,8 +99,8 @@ Remember is optional. In v0.0.5:
 - Remembered credentials are encrypted using AES-256-GCM with a fresh nonce.
 - Automatic unlock uses a random local key kept separately from the encrypted account file. It does not require a password on every launch.
 - An optional local startup password can be configured in **Settings and help → Security and privacy**.
-- A matching legacy `ux0:data/plus-vita-auth.json` is removed only after the newly saved encrypted vault is reopened and authenticated. Failed verification preserves the import; a file belonging to a different account is not deleted.
-- The encrypted `ux0:data/plus-vita/account.json` and its separate key (or startup password) remain necessary for restoring the saved account.
+- A matching legacy `ux0:data/vitaplus-fork-auth.json` is removed only after the newly saved encrypted vault is reopened and authenticated. Failed verification preserves the import; a file belonging to a different account is not deleted.
+- The encrypted `ux0:data/vitaplus-fork/account.json` and its separate key (or startup password) remain necessary for restoring the saved account.
 - Remember Off or Forget disables automatic restoration. If Sony rejects an expired credential, sign in again using the QR flow.
 
 Encryption at rest does not protect a compromised Vita, full filesystem access, runtime memory or the local HTTP sign-in hop. Never share saved account files, key files, NPSSO tokens, browser responses or private backups.
@@ -164,7 +164,7 @@ Include the VitaPlus version, Vita model, firmware, game/platform, reproduction 
 3. Copy the log **before reopening VitaPlus**, which replaces the previous launch's log. Multiple Play attempts in one launch append to the same bounded log.
 4. Review it privately, then attach only the relevant reviewed log to the issue.
 
-Older versions may use different names, including `ux0:data/plus-vita-v0.0.1.log`. If a log is unavailable, describe the symptoms in the ticket.
+Older versions may use different names, including `ux0:data/vitaplus-fork-v0.0.1.log`. If a log is unavailable, describe the symptoms in the ticket.
 
 The app does not automatically upload logs. Never attach tokens, Sony responses, account JSON, encrypted vaults, unlock keys, private screenshots or entire app-data directories.
 
@@ -199,3 +199,6 @@ Third-party components retain their own licenses.
 If you appreciate the original Plus-Vita work, consider supporting Calligula87:
 
 [![Buy Me a Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://www.buymeacoffee.com/caligolare6)
+
+## Next update: independent identity (unreleased)
+New source ID `VTPL00001`; laboratory IDs `VTPLPS352`, `VTPLPS353`, `VTPLPS354`. Keep the old app and data. See [backup instructions](docs/TITLE_ID_BACKUP.md). Published artifacts remain unchanged.

@@ -281,8 +281,8 @@ int plus_vita_app_run(void)
 			if(!input_changed && current.screen==PLUS_VITA_APP_FONT_COMPARISON
 				&& (pad.buttons & ~capture_buttons & SCE_CTRL_SQUARE)) {
 				const char *path=current.alternative_font
-					? (current.comparison_page ? "ux0:data/plus-vita-font-B-tiles.ppm" : "ux0:data/plus-vita-font-B-setup.ppm")
-					: (current.comparison_page ? "ux0:data/plus-vita-font-A-tiles.ppm" : "ux0:data/plus-vita-font-A-setup.ppm");
+					? (current.comparison_page ? "ux0:data/vitaplus-fork-font-B-tiles.ppm" : "ux0:data/vitaplus-fork-font-B-setup.ppm")
+					: (current.comparison_page ? "ux0:data/vitaplus-fork-font-A-tiles.ppm" : "ux0:data/vitaplus-fork-font-A-setup.ppm");
 				bool saved=plus_vita_comparison_capture(display->pixels[display->back^1u],PITCH,path);
 				plus_vita_ui_flow_event(&flow,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_FONT_CAPTURED,
 					.status=saved ? PLUS_VITA_RESULT_OK : PLUS_VITA_RESULT_STORAGE_ERROR},0);

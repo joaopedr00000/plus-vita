@@ -232,7 +232,7 @@ static void test_cloudcatalog_merge_module(void)
 #ifdef __vita__
 static void test_cloudcatalog_cache_module(void)
 {
-	static const char cache_dir[] = "ux0:data/plus-vita-cache-test";
+	static const char cache_dir[] = "ux0:data/vitaplus-fork-cache-test";
 	static const char cache_key[] = "fixture:v8";
 	LogCapture capture = { 0 };
 	ChiakiLog log;
@@ -261,7 +261,7 @@ static void test_cloudcatalog_cache_module(void)
 
 static void test_cloudcatalog_unified_cache_hit(void)
 {
-	static const char cache_dir[] = "ux0:data/plus-vita-unified-test";
+	static const char cache_dir[] = "ux0:data/vitaplus-fork-unified-test";
 	LogCapture capture = { 0 };
 	ChiakiLog log;
 	chiaki_log_init(&log, 0, capture_log, &capture);
@@ -690,7 +690,7 @@ static void allocation_ui(const PlusVitaAuthProbeResult *result,
 		clear_catalog_screen();
 		printf("PLUS VITA | Audited 720p sample replay\nBuild: %s\n\n", PLUS_VITA_STREAM_PROBE_BUILD);
 		printf("%s\n", replay_err == CHIAKI_ERR_SUCCESS ? "720P SAMPLE REPLAY PASSED" : "720P SAMPLE REPLAY FAILED");
-		printf("Live streaming not tested. See %s\n", ready ? "ux0:data/plus-vita-allocation.log" : "unavailable diagnostic log");
+		printf("Live streaming not tested. See %s\n", ready ? "ux0:data/vitaplus-fork-allocation.log" : "unavailable diagnostic log");
 		printf("\nCIRCLE: Back to title details\n");
 		wait_buttons_released();
 		for(;;)
@@ -766,7 +766,7 @@ retry_allocation: ;
 	printf("---------------------------------------------------------------\n\n");
 	printf("%s\n\n", entry->name);
 	printf("Diagnostic: %s\n", diagnostic_ready
-		? "ux0:data/plus-vita-allocation.log"
+		? "ux0:data/vitaplus-fork-allocation.log"
 		: "UNAVAILABLE");
 	if(err == CHIAKI_ERR_SUCCESS)
 	{

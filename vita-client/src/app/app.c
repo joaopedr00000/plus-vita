@@ -93,7 +93,7 @@ static void welcome(PlusVitaApp *app)
 static void settings_view(PlusVitaApp *app)
 {
 	snprintf(app->settings_status, sizeof(app->settings_status), "Version %s.\nSession log: %s.\nYour sign-in files stay on this Vita.",
-		PLUS_VITA_APP_VERSION, app->log_available ? "available at ux0:data/plus-vita-allocation.log" : "unavailable");
+		PLUS_VITA_APP_VERSION, app->log_available ? "available at ux0:data/vitaplus-fork-allocation.log" : "unavailable");
 	app->view = (PlusVitaAppView){ .screen = PLUS_VITA_APP_SETTINGS,
 		.title = "Settings and help.", .subtitle = "PLUS VITA", .body = app->settings_status,
 		.hint = "Left stick  Move     X  Select     O  Back",
@@ -256,7 +256,7 @@ static void reporting_view(PlusVitaApp *app)
 		"github.com/Calligula87/plus-vita/issues/new\n"
 		"Include steps, expected/actual result and version %s.\n"
 		"Never share sign-in JSON, account files or private screenshots.",
-		app->log_available ? "ux0:data/plus-vita-allocation.log" : "unavailable; report without a log",
+		app->log_available ? "ux0:data/vitaplus-fork-allocation.log" : "unavailable; report without a log",
 		PLUS_VITA_APP_VERSION);
 	app->view = (PlusVitaAppView){ .screen = PLUS_VITA_APP_REPORTING,
 		.title = "Report an issue.", .subtitle = "SETTINGS AND HELP", .body = app->reporting_status,
@@ -327,7 +327,7 @@ static void setup_view(PlusVitaApp *app)
 	app->view = (PlusVitaAppView){
 		.screen = PLUS_VITA_APP_SETUP,
 		.title = "Import your sign-in JSON.", .subtitle = "CONNECT TO SONY",
-		.body = "Save plus-vita-auth.json in ux0:data with VitaShell.\nThe JSON stays there and can sign you in next launch.\nRemember Off pauses automatic sign-in; files are locally readable.",
+		.body = "Save vitaplus-fork-auth.json in ux0:data with VitaShell.\nThe JSON stays there and can sign you in next launch.\nRemember Off pauses automatic sign-in; files are locally readable.",
 		.hint = "X  Select     O  Back",
 		.actions = {
 			{ PLUS_VITA_ACTION_IMPORT, "Import JSON", 64, 316, 832, 52 },
@@ -366,7 +366,7 @@ static const char *result_message(PlusVitaAppResult result)
 	switch(result)
 	{
 		case PLUS_VITA_RESULT_MISSING:
-			return "No sign-in JSON was found. Transfer plus-vita-auth.json\nto ux0:data with VitaShell, then choose Import JSON.";
+			return "No sign-in JSON was found. Transfer vitaplus-fork-auth.json\nto ux0:data with VitaShell, then choose Import JSON.";
 		case PLUS_VITA_RESULT_STORAGE_ERROR:
 			return "The sign-in JSON could not be read. Check it with VitaShell and try again.";
 		case PLUS_VITA_RESULT_REJECTED:
@@ -690,7 +690,7 @@ static void stream_stopped_view(PlusVitaApp *app)
 	const PlusVitaCatalogEntry *game=&app->catalogue[app->matches[app->catalogue_selection]];
 	app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_STREAM_STOPPED,
 		.title="Cloud Play stopped.",.subtitle="SESSION INTERRUPTED",
-		.body="The session stopped unexpectedly before you chose to leave.\nThis could be a connection or app problem.\nCopy ux0:data/plus-vita-allocation.log before retrying; the next Play replaces it.",
+		.body="The session stopped unexpectedly before you chose to leave.\nThis could be a connection or app problem.\nCopy ux0:data/vitaplus-fork-allocation.log before retrying; the next Play replaces it.",
 		.hint="X  Select     O  Back",.detail=game,
 		.actions={{PLUS_VITA_ACTION_PLAY,"Try Play again",64,380,832,52},
 			{PLUS_VITA_ACTION_BACK,"Back to catalogue",64,444,832,52}},.action_count=2};
@@ -703,7 +703,7 @@ static void font_comparison(PlusVitaApp *app)
 		.subtitle=app->alternative_font ? "B: FREETYPE / NOTO SANS" : "A: CURRENT SYSTEM FONT",
 		.title=app->comparison_page ? "Choose your next game." : "Import your sign-in JSON.",
 		.body=app->comparison_page ? "Synthetic titles. Japanese uses the system fallback." :
-			"Save plus-vita-auth.json in ux0:data with VitaShell.\nThe JSON stays there and can sign you in next launch.\nRemember Off pauses automatic sign-in; files are locally readable.",
+			"Save vitaplus-fork-auth.json in ux0:data with VitaShell.\nThe JSON stays there and can sign you in next launch.\nRemember Off pauses automatic sign-in; files are locally readable.",
 		.hint="Left stick  Move     X  Select     O  Back     Square  Save image",
 		.alternative_font=app->alternative_font,.comparison_page=app->comparison_page,
 		.actions={{PLUS_VITA_ACTION_FONT_TOGGLE,app->alternative_font ? "Show A: System" : "Show B: FreeType",64,444,260,48},
@@ -1051,7 +1051,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			*view = (PlusVitaAppView){
 				.screen = PLUS_VITA_APP_SETUP_GUIDE, .title = "Sign in on your phone or PC.",
 				.subtitle = "YOUR SONY ACCOUNT", .hint = "X  Select     O  Back",
-				.body = "1. Sign in at playstation.com on your phone or PC.\n2. Open ca.account.sony.com/api/v1/ssocookie.\n3. Save the response as plus-vita-auth.json.\nKeep this file private. Complete Sony's sign-in prompts.",
+				.body = "1. Sign in at playstation.com on your phone or PC.\n2. Open ca.account.sony.com/api/v1/ssocookie.\n3. Save the response as vitaplus-fork-auth.json.\nKeep this file private. Complete Sony's sign-in prompts.",
 				.actions = {
 					{ PLUS_VITA_ACTION_CONTINUE, "Continue", 64, 380, 832, 52 },
 					{ PLUS_VITA_ACTION_BACK, "Back", 64, 444, 832, 52 }

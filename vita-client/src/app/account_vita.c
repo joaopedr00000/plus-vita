@@ -9,8 +9,8 @@
 #include <sys/stat.h>
 #include <json_object.h>
 
-#define IMPORT_FILE "ux0:data/plus-vita-auth.json"
-#define ACCOUNT_DIR "ux0:data/plus-vita"
+#define IMPORT_FILE "ux0:data/vitaplus-fork-auth.json"
+#define ACCOUNT_DIR "ux0:data/vitaplus-fork"
 #define ACCOUNT_FILE ACCOUNT_DIR "/account.json"
 #define ACCOUNT_TEMP ACCOUNT_DIR "/account.tmp"
 #define ACCOUNT_BLOCK ACCOUNT_DIR "/account.blocked"

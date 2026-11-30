@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#define CREDENTIAL_FILE "ux0:data/plus-vita-auth.json"
+#define CREDENTIAL_FILE "ux0:data/vitaplus-fork-auth.json"
 #define CREDENTIAL_FILE_MAX 4096
 
 static void secure_clear(void *value, size_t size)
