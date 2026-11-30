@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <json_object.h>
 #include <json_tokener.h>
 
@@ -104,6 +105,28 @@ static inline bool vp_cloud_key_valid(const char *key,size_t len)
     for(size_t i=0;i<len;i++)if((unsigned char)key[i]<32||(unsigned char)key[i]>126)return false;
     return true;
 }
+/* Select only the last HTTP response block (ignore proxy CONNECT and 1xx
+ * responses). Duplicate credential headers are ambiguous; reject them. */
+static inline char *vp_cloud_final_header(const char *headers,const char *name)
+{
+    if(!headers||!name||!*name)return NULL;
+    size_t len=strlen(name);const char *value=NULL;size_t size=0;bool duplicate=false;
+    for(const char *p=headers;*p;){
+        const char *end=strpbrk(p,"\r\n");if(!end)end=p+strlen(p);
+        if((size_t)(end-p)>=5&&!memcmp(p,"HTTP/",5)){
+            value=NULL;size=0;duplicate=false;
+        }else if((size_t)(end-p)>len&&p[len]==':'&&!strncasecmp(p,name,len)){
+            if(value)duplicate=true;
+            const char *v=p+len+1;while(v<end&&(*v==' '||*v=='\t'))v++;
+            const char *last=end;while(last>v&&(last[-1]==' '||last[-1]=='\t'))last--;
+            value=v;size=(size_t)(last-v);
+        }
+        p=end;if(*p=='\r')p++;if(*p=='\n')p++;
+    }
+    if(duplicate||!vp_cloud_key_valid(value,size))return NULL;
+    char *out=malloc(size+1);if(out){memcpy(out,value,size);out[size]=0;}return out;
+}
+
 /* Only an explicit sessionKey in a successful JSON response may rotate a
  * session key. Header takes precedence; absent/malformed values are ignored.
  * No secret or raw response body crosses the diagnostic boundary. */
