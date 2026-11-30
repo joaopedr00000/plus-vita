@@ -129,6 +129,7 @@ static void side_click_contract(void)
 	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
 	prev=sample.state;pad.buttons=0;
 	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_OPTIONS);
+	for(unsigned n=0;n<15;n++){prev=sample.state;assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_OPTIONS);}
 	prev=sample.state;
 	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
 	pad.buttons=SCE_CTRL_START|SCE_CTRL_SELECT;
@@ -138,6 +139,12 @@ static void side_click_contract(void)
 	pad.buttons=0;
 	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
 	memset(&front,0,sizeof(front));
+	plus_vita_control_layout_defaults(&input.layout);input.layout_ready=true;
+	input.layout.bindings[PLUS_VITA_INPUT_SELECT]=PLUS_VITA_CONTROL_PS;
+	pad.buttons=SCE_CTRL_SELECT;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_PS);
+	pad.buttons=0;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
 }
 int main(void)
 {

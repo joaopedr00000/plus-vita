@@ -1056,6 +1056,51 @@ else()
     message(FATAL_ERROR "Pylux touch-slot patch point was not found")
   endif()
 endif()
+# For positional clicks, send contact position before the rising click edge.
+# Keep falling edges before touch release. Fail if the pinned source changes.
+set(PV_TOUCH_CLICK_OLD [=[
+		if(prev != now)
+		{
+			ChiakiFeedbackHistoryEvent event;
+]=])
+set(PV_TOUCH_CLICK_NEW [=[
+		if(prev != now)
+		{
+			if(button_id == CHIAKI_CONTROLLER_BUTTON_TOUCHPAD && now) continue;
+			ChiakiFeedbackHistoryEvent event;
+]=])
+string(FIND "${PLUS_VITA_FEEDBACK_TEXT}" "${PV_TOUCH_CLICK_OLD}" PV_TOUCH_CLICK_POS)
+if(PV_TOUCH_CLICK_POS EQUAL -1)
+  message(FATAL_ERROR "Pylux positional touch click patch point missing")
+endif()
+string(REPLACE "${PV_TOUCH_CLICK_OLD}" "${PV_TOUCH_CLICK_NEW}" PLUS_VITA_FEEDBACK_TEXT "${PLUS_VITA_FEEDBACK_TEXT}")
+set(PV_TOUCH_END_OLD [=[
+	}
+}
+
+static bool state_cond_check(void *user)
+]=])
+set(PV_TOUCH_END_NEW [=[
+	}
+	if(!(buttons_prev & CHIAKI_CONTROLLER_BUTTON_TOUCHPAD) &&
+	   (buttons_now & CHIAKI_CONTROLLER_BUTTON_TOUCHPAD))
+	{
+		ChiakiFeedbackHistoryEvent event;
+		if(chiaki_feedback_history_event_set_button(&event, CHIAKI_CONTROLLER_BUTTON_TOUCHPAD, 0xff) == CHIAKI_ERR_SUCCESS)
+		{
+			chiaki_feedback_history_buffer_push(&feedback_sender->history_buf, &event);
+			feedback_sender_send_history_packet(feedback_sender);
+		}
+	}
+}
+
+static bool state_cond_check(void *user)
+]=])
+string(FIND "${PLUS_VITA_FEEDBACK_TEXT}" "${PV_TOUCH_END_OLD}" PV_TOUCH_END_POS)
+if(PV_TOUCH_END_POS EQUAL -1)
+  message(FATAL_ERROR "Pylux positional touch event ordering patch point missing")
+endif()
+string(REPLACE "${PV_TOUCH_END_OLD}" "${PV_TOUCH_END_NEW}" PLUS_VITA_FEEDBACK_TEXT "${PLUS_VITA_FEEDBACK_TEXT}")
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/feedback_latency.cmake")
 file(WRITE "${PLUS_VITA_FEEDBACK_SOURCE}" "${PLUS_VITA_FEEDBACK_TEXT}")
 

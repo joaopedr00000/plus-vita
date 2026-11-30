@@ -176,6 +176,9 @@ static void adapter_contract(void)
 		&& sample.state.touches[1].y==471 && sample.state.touches[0].id==9);
 	previous=sample.state;
 	device_touch[0].reportNum=device_touch[1].reportNum=0;
+	device_pad.buttons=0;
+	assert(plus_vita_input_vita_read(&vita,&previous,&sample)==1 && sample.state.buttons==0);
+	previous=sample.state;
 	device_pad.buttons=SCE_CTRL_START;
 	assert(plus_vita_input_vita_read(&vita,&previous,&sample)==1);
 	assert(!sample.stop_chord && sample.state.buttons==0);

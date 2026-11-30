@@ -134,7 +134,7 @@ static void apply_layout(const PlusVitaControlLayout *layout,const uint8_t *leve
 		CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT,CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT,
 		CHIAKI_CONTROLLER_BUTTON_L1,CHIAKI_CONTROLLER_BUTTON_R1,0,0,
 		CHIAKI_CONTROLLER_BUTTON_L3,CHIAKI_CONTROLLER_BUTTON_R3,
-		CHIAKI_CONTROLLER_BUTTON_OPTIONS,CHIAKI_CONTROLLER_BUTTON_SHARE,CHIAKI_CONTROLLER_BUTTON_TOUCHPAD};
+		CHIAKI_CONTROLLER_BUTTON_OPTIONS,CHIAKI_CONTROLLER_BUTTON_SHARE,CHIAKI_CONTROLLER_BUTTON_TOUCHPAD,CHIAKI_CONTROLLER_BUTTON_PS};
 	state->buttons=0;state->l2_state=state->r2_state=0;
 	for(unsigned i=0;i<PLUS_VITA_INPUT_COUNT;i++) {
 		unsigned action=layout->bindings[i];
@@ -172,7 +172,7 @@ int plus_vita_input_vita_read(void *user, const ChiakiControllerState *previous,
 	sample->stop_chord = (pad.buttons & chord) == chord;
 	if(sample->stop_chord) pad.buttons &= ~chord;
 	sample->native_timestamp = pad.timeStamp;
-	if(!input->controller.ready) { input->start_pending=false;input->start_consumed=false;chiaki_controller_state_set_idle(&sample->state);return 1; }
+	if(!input->controller.ready) { input->start_pending=false;input->start_consumed=false;input->options_pulse_polls=0;chiaki_controller_state_set_idle(&sample->state);return 1; }
 	chiaki_controller_state_set_idle(&sample->state);
 	map_pad_axes(&pad,&sample->state);
 	PlusVitaControlLayout defaults;
@@ -211,13 +211,16 @@ int plus_vita_input_vita_read(void *user, const ChiakiControllerState *previous,
 		layout->front_motion;
 	const bool start_held=(pad.buttons&SCE_CTRL_START)!=0;
 	bool side_click=false;
-	if(sample->stop_chord) { input->start_pending=false;input->start_consumed=true; }
-	else if(!modifier) { input->start_pending=false;input->start_consumed=false; }
+	if(sample->stop_chord) { input->start_pending=false;input->start_consumed=true;input->options_pulse_polls=0; }
+	else if(!modifier) { input->start_pending=false;input->start_consumed=false;input->options_pulse_polls=0; }
 	else if(start_held) {
 		levels[PLUS_VITA_INPUT_START]=0;
+		input->options_pulse_polls=0;
 		if(!input->start_consumed) input->start_pending=true;
 	} else {
-		levels[PLUS_VITA_INPUT_START]=input->start_pending&&!input->start_consumed ? 255 : 0;
+		if(input->start_pending&&!input->start_consumed) input->options_pulse_polls=16; /* ~64 ms */
+		levels[PLUS_VITA_INPUT_START]=input->options_pulse_polls ? 255 : 0;
+		if(input->options_pulse_polls) input->options_pulse_polls--;
 		input->start_pending=false;input->start_consumed=false;
 	}
 	if(input->front_ready && !input->controller.external)

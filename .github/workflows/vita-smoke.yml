@@ -355,9 +355,17 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS.txt)
           test -s dist/VitaPlus-v0.0.7-b8.vpk
           tag=v0.0.7-b8
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/release/v0.0.7-b8 --jq '.object.sha')" = "$GITHUB_SHA"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Existing release; refusing to replace it"; exit 1
+            test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease')" = true
+            old="$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$tag --jq '.object.sha')"
+            test "$old" = 489418c87fcb3f30b7ea17a4fc625977959c10a8
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=true
+            gh release upload "$tag" dist/VitaPlus-v0.0.7-b8.vpk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=false >/dev/null
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release/v0.0.7-b8.md
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VitaPlus 0.0.7 B8 — Touchpad & Motion Controls" --notes-file release/v0.0.7-b8.md --draft --prerelease --latest=false
+            gh release upload "$tag" dist/VitaPlus-v0.0.7-b8.vpk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "VitaPlus 0.0.7 B8 — Touchpad & Motion Controls" --notes-file release/v0.0.7-b8.md --draft --prerelease --latest=false
-          gh release upload "$tag" dist/VitaPlus-v0.0.7-b8.vpk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=true --latest=false

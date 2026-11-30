@@ -19,7 +19,7 @@ typedef struct {
 	unsigned native_poll_budget;
 	/* START is deferred only for the default handheld Options mapping. */
 	bool start_pending, start_consumed, motion_ready;
-	unsigned motion_poll;
+	unsigned motion_poll, options_pulse_polls;
 } PlusVitaInputVita;
 
 /* Shared by the original main-loop path and the independent sampler. */

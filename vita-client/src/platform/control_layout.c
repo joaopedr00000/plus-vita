@@ -24,7 +24,7 @@ const char *plus_vita_control_action_name(unsigned action)
 {
 	static const char *const names[]={"Disabled","Cross","Circle","Square","Triangle",
 		"D-pad Up","D-pad Down","D-pad Left","D-pad Right","L1","R1","L2","R2","L3","R3",
-		"Options","Share","Touchpad click"};
+		"Options","Share","Touchpad click","PS"};
 	return action<PLUS_VITA_CONTROL_COUNT ? names[action] : "Invalid";
 }
 const char *plus_vita_control_input_name(unsigned input,PlusVitaControlDevice device)
