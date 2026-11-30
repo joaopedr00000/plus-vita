@@ -479,7 +479,7 @@ void plus_vita_diagnostic_event(const char *event, int code)
 		"stream.video.slice_guard_rejected",
 		"replay.begin","replay.complete","replay.input_validated","replay.decoder_ready",
 		"replay.drain_begin","recovery.wifi","recovery.sleep","app.start","app.stop",
-		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes"};
+		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.key_header","allocation.config_key_source","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes"};
 	if(!event) return;
 	for(unsigned i=0;i<sizeof(names)/sizeof(names[0]);i++)
 		if(strncmp(event,names[i],strlen(names[i])+1)==0) {
@@ -487,7 +487,8 @@ void plus_vita_diagnostic_event(const char *event, int code)
 			else if(!strcmp(names[i],"allocation.stage")) code=code>=0 && code<=5 ? code : 0;
 			else if(!strcmp(names[i],"allocation.phase")) code=code>=0 && code<=11 ? code : 0;
             else if(!strcmp(names[i],"allocation.client_mode")||!strcmp(names[i],"allocation.envelope_mode"))code=code>=0&&code<=2?code:0;
-            else if(!strcmp(names[i],"allocation.key_updated"))code=code==1?1:0;
+            else if(!strcmp(names[i],"allocation.key_updated")||!strcmp(names[i],"allocation.key_header"))code=code==1?1:0;
+            else if(!strcmp(names[i],"allocation.config_key_source"))code=code>=0&&code<=2?code:0;
             else if(!strcmp(names[i],"allocation.auth_ready"))code=code>=0&&code<=15?code:0;
 			else if(!strcmp(names[i],"allocation.http")) code=code>=100 && code<=599 ? code : 0;
 			else if(!strcmp(names[i],"allocation.reason")) code=code>=0 && code<=21 ? code : 0;
