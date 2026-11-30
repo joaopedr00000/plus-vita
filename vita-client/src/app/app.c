@@ -411,13 +411,13 @@ static void controls_view(PlusVitaApp *app)
 {
 	app->view = (PlusVitaAppView){ .screen = PLUS_VITA_APP_CONTROLS,.control_device=app->control_device,
 		.title = "Controls.", .subtitle = "SETTINGS AND HELP",
-		.body = "Menus: D-pad or left stick; Cross selects, Circle goes back.\n"
-			"Touch: lift inside a button; slide away to cancel.\n"
-			"In a game: Vita buttons and sticks map to PlayStation controls.\n"
-			"Rear top corners: L2/R2; lower corners: L3/R3.\n"
-			"Front touch moves the touchpad; two touches press it.\n"
-			"Settings > Control mapping: Save applies next session.\n"
-			"Hold START + SELECT for 2 seconds to stop a stream.",
+		.body = "Default controls: D-pad/sticks, X/O/Square/Triangle, L/R = L1/R1.\n"
+			"Rear touch: top L2/R2; bottom L3/R3.\n"
+			"Front: slide = touchpad; two fingers = click.\n"
+			"Hold START + touch left/right = click that side.\n"
+			"Tap and release START = Options; SELECT = Share.\n"
+			"Gyro/tilt: supported games (experimental).\n"
+			"Hold START + SELECT for 2 seconds to stop streaming.",
 		.hint = "X  Select     O  Back",
 		.actions = {{ PLUS_VITA_ACTION_BACK, "Back to settings", 64, 444, 832, 52 }}, .action_count = 1 };
 	if(app->control_device==PLUS_VITA_DEVICE_DS3 || app->control_device==PLUS_VITA_DEVICE_DS4) {

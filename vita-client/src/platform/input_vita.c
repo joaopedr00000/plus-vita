@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "input_vita.h"
+#ifdef __vita__
+#include <psp2/motion.h>
+#include <math.h>
+#endif
 
 static int16_t probe_vita_axis(uint8_t value)
 {
@@ -168,7 +172,7 @@ int plus_vita_input_vita_read(void *user, const ChiakiControllerState *previous,
 	sample->stop_chord = (pad.buttons & chord) == chord;
 	if(sample->stop_chord) pad.buttons &= ~chord;
 	sample->native_timestamp = pad.timeStamp;
-	if(!input->controller.ready) { chiaki_controller_state_set_idle(&sample->state);return 1; }
+	if(!input->controller.ready) { input->start_pending=false;input->start_consumed=false;chiaki_controller_state_set_idle(&sample->state);return 1; }
 	chiaki_controller_state_set_idle(&sample->state);
 	map_pad_axes(&pad,&sample->state);
 	PlusVitaControlLayout defaults;
@@ -199,15 +203,60 @@ int plus_vita_input_vita_read(void *user, const ChiakiControllerState *previous,
 			}
 		}
 	}
+	/* The exit chord always wins. A standalone START tap is delivered on
+	 * release, so holding START before a touch never opens Options first.
+	 * Custom START mappings and external controllers retain original behavior. */
+	const bool modifier=input->front_ready && !input->controller.external &&
+		layout->bindings[PLUS_VITA_INPUT_START]==PLUS_VITA_CONTROL_OPTIONS &&
+		layout->front_motion;
+	const bool start_held=(pad.buttons&SCE_CTRL_START)!=0;
+	bool side_click=false;
+	if(sample->stop_chord) { input->start_pending=false;input->start_consumed=true; }
+	else if(!modifier) { input->start_pending=false;input->start_consumed=false; }
+	else if(start_held) {
+		levels[PLUS_VITA_INPUT_START]=0;
+		if(!input->start_consumed) input->start_pending=true;
+	} else {
+		levels[PLUS_VITA_INPUT_START]=input->start_pending&&!input->start_consumed ? 255 : 0;
+		input->start_pending=false;input->start_consumed=false;
+	}
 	if(input->front_ready && !input->controller.external)
 	{
 		SceTouchData touch = { 0 };
 		if(sceTouchPeek(SCE_TOUCH_PORT_FRONT, &touch, 1) > 0) {
 			if(layout->front_motion) map_front_contacts(&touch,&input->front_info,previous,&sample->state);
+			if(modifier && start_held && !sample->stop_chord && touch.reportNum>0) {
+				/* The protocol has one click bit plus touch coordinates. Keep the
+				 * actual finger position; a single contact distinguishes halves. */
+				side_click=plus_vita_input_touch_count(&sample->state)>0;
+				if(side_click) { input->start_consumed=true;input->start_pending=false; }
+			}
 			if(touch.reportNum>=2) levels[PLUS_VITA_INPUT_FRONT_CLICK]=255;
 		}
 	}
 	apply_layout(layout,levels,&sample->state);
+	if(side_click) sample->state.buttons|=CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+#ifdef __vita__
+	/* Read motion at ~62.5 Hz, independent of the 250 Hz control poll.
+	 * Keep the previous valid sample on intervening polls. */
+	if(input->motion_ready && !input->controller.external && !input->controller.tv) {
+		if(input->motion_poll++ % 4 == 0) {
+			SceMotionState motion={0};
+			if(sceMotionGetState(&motion)>=0 &&
+				isfinite(motion.acceleration.x)&&isfinite(motion.acceleration.y)&&isfinite(motion.acceleration.z)&&
+				isfinite(motion.angularVelocity.x)&&isfinite(motion.angularVelocity.y)&&isfinite(motion.angularVelocity.z)&&
+				isfinite(motion.deviceQuat.x)&&isfinite(motion.deviceQuat.y)&&isfinite(motion.deviceQuat.z)&&isfinite(motion.deviceQuat.w)) {
+				sample->state.accel_x=motion.acceleration.x;sample->state.accel_y=motion.acceleration.y;sample->state.accel_z=motion.acceleration.z;
+				sample->state.gyro_x=motion.angularVelocity.x;sample->state.gyro_y=motion.angularVelocity.y;sample->state.gyro_z=motion.angularVelocity.z;
+				sample->state.orient_x=motion.deviceQuat.x;sample->state.orient_y=motion.deviceQuat.y;sample->state.orient_z=motion.deviceQuat.z;sample->state.orient_w=motion.deviceQuat.w;
+			}
+		} else {
+			sample->state.accel_x=previous->accel_x;sample->state.accel_y=previous->accel_y;sample->state.accel_z=previous->accel_z;
+			sample->state.gyro_x=previous->gyro_x;sample->state.gyro_y=previous->gyro_y;sample->state.gyro_z=previous->gyro_z;
+			sample->state.orient_x=previous->orient_x;sample->state.orient_y=previous->orient_y;sample->state.orient_z=previous->orient_z;sample->state.orient_w=previous->orient_w;
+		}
+	}
+#endif
 	return 1;
 }
 

@@ -17,6 +17,7 @@
 #include "recovery_vita.h"
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
+#include <psp2/motion.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #include "media_recovery.h"
@@ -1857,6 +1858,8 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 					rear_ready ? 1 : 0, front_ready ? 1 : 0);
 #if PLUS_VITA_INPUT_WORKER
 				chiaki_mutex_unlock(&probe->mutex);
+				input_vita.motion_ready=!input_vita.controller.tv && !input_vita.controller.external && sceMotionStartSampling()>=0;
+				CHIAKI_LOGI(probe->log, "Native motion sampling=%d", input_vita.motion_ready);
 				feedback_err = plus_vita_input_worker_start_options(&input_worker, &controller_feedback,
 					plus_vita_input_vita_read, &input_vita,pv_opt(probe->options,PV_OPT_AFFINITY));
 				probe_preview_lock(probe);
@@ -2270,6 +2273,9 @@ chiaki_mutex_unlock(&probe->mutex);
 		(unsigned long long)input_stats.native_changes, (unsigned long long)input_stats.native_repeats,
 		(int)input_stats.neutral_result, input_stats.neutral_consumed ? 1 : 0);
 #endif
+	#if PLUS_VITA_INPUT_WORKER
+	if(input_vita.motion_ready) sceMotionStopSampling();
+	#endif
 	if(rear_ready && rear_sampling_known
 		&& rear_sampling_prev != SCE_TOUCH_SAMPLING_STATE_START)
 		sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, rear_sampling_prev);

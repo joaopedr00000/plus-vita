@@ -29,6 +29,7 @@ option(PLUS_VITA_TEST_007_B3 "Package VitaPlus v0.0.7 B3 audio continuity and PS
 option(PLUS_VITA_TEST_007_B4 "Package VitaPlus v0.0.7 B4 Portal AVC experiment" OFF)
 option(PLUS_VITA_TEST_007_B5 "Package VitaPlus v0.0.7 B5 Portal authorization diagnostics" OFF)
 option(PLUS_VITA_TEST_007_B6 "Package VitaPlus v0.0.7 B6 media recovery" OFF)
+option(PLUS_VITA_TEST_007_B8 "Package VitaPlus v0.0.7 B8 touchpad and motion" OFF)
 set(PLUS_VITA_CURL_ROOT "" CACHE PATH "Isolated Vita libcurl built with Mbed TLS")
 set(PLUS_VITA_RELEASE_VERSION "v000" CACHE STRING "Distribution version (v000 or v002)")
 if(NOT PLUS_VITA_RELEASE_VERSION MATCHES "^(v000|v002)$")
@@ -217,6 +218,14 @@ if(PLUS_VITA_TEST_007_B6)
   set(VITA_VERSION "00.40")
   set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b6")
   set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B6")
+endif()
+if(PLUS_VITA_TEST_007_B8)
+  if(NOT PLUS_VITA_FINAL_007 OR PLUS_VITA_TEST_007_B1 OR PLUS_VITA_TEST_007_B2 OR PLUS_VITA_TEST_007_B3 OR PLUS_VITA_TEST_007_B4 OR PLUS_VITA_TEST_007_B5 OR PLUS_VITA_TEST_007_B6)
+    message(FATAL_ERROR "v0.0.7 B8 requires 0.0.7 profile without prior beta overrides")
+  endif()
+  set(VITA_VERSION "00.42")
+  set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b8")
+  set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B8")
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
   set(VITA_APP_NAME "Plus-Vita PS3 Test")
@@ -1536,6 +1545,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   pthread
   SceLibKernel_stub
   SceCtrl_stub
+  SceMotion_stub
   SceTouch_stub
   SceDisplay_stub
   SceGxm_stub

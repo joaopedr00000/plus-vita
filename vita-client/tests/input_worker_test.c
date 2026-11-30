@@ -178,7 +178,9 @@ static void adapter_contract(void)
 	device_touch[0].reportNum=device_touch[1].reportNum=0;
 	device_pad.buttons=SCE_CTRL_START;
 	assert(plus_vita_input_vita_read(&vita,&previous,&sample)==1);
-	assert(!sample.stop_chord && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_OPTIONS);
+	assert(!sample.stop_chord && sample.state.buttons==0);
+	device_pad.buttons=0;
+	assert(plus_vita_input_vita_read(&vita,&previous,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_OPTIONS);
 	assert(!sample.state.l2_state && !sample.state.r2_state);
 	assert(sample.state.touches[0].id<0 && sample.state.touches[1].id<0);
 }

@@ -17,6 +17,9 @@ typedef struct {
 	PlusVitaController controller;
 	bool fast_native;
 	unsigned native_poll_budget;
+	/* START is deferred only for the default handheld Options mapping. */
+	bool start_pending, start_consumed, motion_ready;
+	unsigned motion_poll;
 } PlusVitaInputVita;
 
 /* Shared by the original main-loop path and the independent sampler. */

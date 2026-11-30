@@ -14,6 +14,7 @@ int __wrap_rename(const char *source,const char *destination)
 { if(fail_rename) { errno=EIO;return -1; }return __real_rename(source,destination); }
 
 static SceCtrlData pad;
+static SceTouchData front;
 int sceKernelGetModel(void) { return SCE_KERNEL_MODEL_VITA; }
 int sceCtrlGetControllerPortInfo(SceCtrlPortInfo *info) { *info=(SceCtrlPortInfo){.port={SCE_CTRL_TYPE_PHY}};return 0; }
 int sceCtrlPeekBufferPositiveExt2(int port,SceCtrlData *out,int count)
@@ -21,7 +22,7 @@ int sceCtrlPeekBufferPositiveExt2(int port,SceCtrlData *out,int count)
 int sceCtrlPeekBufferPositive(int port,SceCtrlData *out,int count)
 { assert(port==0 && count==1);*out=pad;return 1; }
 int sceTouchPeek(uint32_t port,SceTouchData *out,uint32_t count)
-{ (void)port;(void)count;memset(out,0,sizeof(*out));return 1; }
+{ (void)count;memset(out,0,sizeof(*out));if(port==SCE_TOUCH_PORT_FRONT)*out=front;return 1; }
 
 static PlusVitaAppEffect choose(PlusVitaApp *app,PlusVitaAppAction action,const char *label)
 {
@@ -107,8 +108,40 @@ static void cancel_restore_and_failed_save(void)
 	plus_vita_app_destroy(app);
 }
 
+static void side_click_contract(void)
+{
+	PlusVitaInputVita input={.front_ready=true,.front_info={.minAaX=0,.maxAaX=1920,.minAaY=0,.maxAaY=1088}};
+	ChiakiControllerState prev;chiaki_controller_state_set_idle(&prev);
+	PlusVitaInputSample sample={0};
+	pad=(SceCtrlData){.buttons=SCE_CTRL_START,.lx=128,.ly=128,.rx=128,.ry=128};
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	prev=sample.state;
+	front.reportNum=1;front.report[0]=(SceTouchReport){.id=3,.x=200,.y=544};
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_TOUCHPAD);
+	assert(sample.state.touches[0].id==3 && sample.state.touches[0].x==200);prev=sample.state;
+	front.reportNum=0;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	prev=sample.state;front.reportNum=1;front.report[0]=(SceTouchReport){.id=4,.x=1700,.y=544};
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_TOUCHPAD && sample.state.touches[0].x==1700);
+	prev=sample.state;front.reportNum=0;pad.buttons=0;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	prev=sample.state;pad.buttons=SCE_CTRL_START;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	prev=sample.state;pad.buttons=0;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==CHIAKI_CONTROLLER_BUTTON_OPTIONS);
+	prev=sample.state;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	pad.buttons=SCE_CTRL_START|SCE_CTRL_SELECT;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.stop_chord && sample.state.buttons==0);
+	pad.buttons=SCE_CTRL_START;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	pad.buttons=0;
+	assert(plus_vita_input_vita_read(&input,&prev,&sample)==1 && sample.state.buttons==0);
+	memset(&front,0,sizeof(front));
+}
 int main(void)
 {
+	side_click_contract();
 	PlusVitaApp *app=plus_vita_app_create();assert(app);
 	choose(app,PLUS_VITA_ACTION_SETTINGS,NULL);
 	choose(app,PLUS_VITA_ACTION_CONTROL_LAYOUT,NULL);
