@@ -468,6 +468,7 @@ static ChiakiErrorCode probe_recover_video(PlusVitaStreamProbe *probe,ChiakiErro
         return probe_begin_video_recovery(probe,frame,frame);
     return CHIAKI_ERR_SUCCESS;
 }
+#if PLUS_VITA_ADAPTIVE_STREAM
 static void probe_memory_sample(PlusVitaStreamProbe *probe){
     SceKernelFreeMemorySizeInfo mem={.size=sizeof(mem)};
     if(sceKernelGetFreeMemorySize(&mem)>=0){
@@ -483,6 +484,7 @@ static void probe_memory_sample(PlusVitaStreamProbe *probe){
     plus_vita_diagnostic_event("video.queue_bytes",(int)queued);
     plus_vita_diagnostic_event("video.assembly_bytes",(int)assembled);
 }
+#endif
 
 /* Caller holds the same mutex as the receive callback. A timer in the main
  * loop also drains this window, so a missing packet cannot wait indefinitely.
