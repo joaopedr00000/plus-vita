@@ -1047,12 +1047,13 @@ static void attach_stream_diagnostic(PlusVitaApp *app)
 static void detail_view(PlusVitaApp *app, const char *notice)
 {
 	const PlusVitaCatalogEntry *game=&app->catalogue[app->matches[app->catalogue_selection]];
+	bool ps5=game->ps5_stream_id[0]||pv_catalog_platform(game->platform)==3;
 	char platform_line[128];
 	snprintf(platform_line,sizeof(platform_line),PV_TR("Platform: %s"),game->ps2_classic?"PS2":game->platform[0] ? game->platform : PV_TR("Not specified"));
 	snprintf(app->detail_status,sizeof(app->detail_status),"%s\n%s\n%s",game->name,platform_line,
-		PV_TR(notice ? notice : game->launch_id_valid ? "Cloud catalogue title. Streaming eligibility is checked at launch." : "Play unavailable: required launch information is missing."));
-	app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_DETAILS,.title=game->name,.subtitle="GAME DETAILS",.body=app->detail_status,.hint="X  Select     O  Back",.detail=game,
-		.actions={{game->launch_id_valid ? PLUS_VITA_ACTION_PLAY : PLUS_VITA_ACTION_DISABLED,game->launch_id_valid ? "Play" : "Play unavailable",64,380,832,52},{PLUS_VITA_ACTION_BACK,"Back",64,444,832,52}},.action_count=2};
+		PV_TR(notice ? notice : ps5 ? (game->launch_id_valid ? "EXPERIMENTAL PS5: target 540p60 / 2 Mbps. The server may refuse or offer another profile. Crashes or stutter may occur. Select Continue to test." : "EXPERIMENTAL PS5: browse only. No eligible launch identifier returned.") : game->launch_id_valid ? "Cloud catalogue title. Streaming eligibility is checked at launch." : "Play unavailable: required launch information is missing."));
+	app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_DETAILS,.title=game->name,.subtitle=ps5?"PS5 EXPERIMENTAL":"GAME DETAILS",.body=app->detail_status,.hint="X  Select     O  Back",.detail=game,
+		.actions={{game->launch_id_valid ? PLUS_VITA_ACTION_PLAY : PLUS_VITA_ACTION_DISABLED,game->launch_id_valid ? (ps5?"Continue (experimental)":"Play") : "Play unavailable",64,380,832,52},{PLUS_VITA_ACTION_BACK,"Back",64,444,832,52}},.action_count=2};
 }
 
 #if PLUS_VITA_PS5_EXPERIMENTAL
@@ -1773,7 +1774,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(action==PLUS_VITA_ACTION_GAME && view->screen==PLUS_VITA_APP_CATALOGUE) {
 		detail_view(app,NULL);
 #if PLUS_VITA_ADAPTIVE_STREAM
-		if(app->view.detail&&app->view.detail->launch_id_valid)
+		if(app->view.detail&&app->view.detail->launch_id_valid&&!(app->view.detail->ps5_stream_id[0]||pv_catalog_platform(app->view.detail->platform)==3))
 			return plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_ACTIVATE});
 #endif
 		}
@@ -1803,6 +1804,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(action==PLUS_VITA_ACTION_PLAY && (view->screen==PLUS_VITA_APP_DETAILS
 			|| view->screen==PLUS_VITA_APP_STREAM_STOPPED || (PLUS_VITA_ADAPTIVE_STREAM && view->screen==PLUS_VITA_APP_CATALOGUE && view->detail && view->detail->launch_id_valid))) {
 			PlusVitaCatalogEntry game=*view->detail;
+			if(view->screen==PLUS_VITA_APP_CATALOGUE&&(game.ps5_stream_id[0]||pv_catalog_platform(game.platform)==3)){detail_view(app,NULL);return effect;}
 			effect=operation(app,PLUS_VITA_EFFECT_PLAY,"Preparing a cloud session. Circle cancels.",true);
 			effect.game=game;effect.controls=app->controls;
 #if PLUS_VITA_PS5_EXPERIMENTAL
