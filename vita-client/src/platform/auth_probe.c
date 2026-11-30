@@ -307,7 +307,7 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
 	if(!pv_region_account_locale_valid(result->country,result->language))return false;
 	snprintf(locale,sizeof(locale),"%.2s-%s",result->language,result->country);
 	bool complete=false;
-    unsigned candidates=0,accepted=0,invalid=0;
+    unsigned candidates=0,accepted=0,invalid=0,visible=0,browse_only=0,rows=0;
 	ChiakiCloudCatalogConfig config={.npsso=credential->value,.locale=locale,.cache_dir=cache,.force_refresh=true};
 	ChiakiCloudCatalogResult catalog={0};
 	ChiakiLog log;
@@ -325,7 +325,7 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
 	if(err==CHIAKI_ERR_SUCCESS && root) {
 		struct json_object *games=NULL;
 		if(root && json_object_object_get_ex(root,"games",&games) && json_object_is_type(games,json_type_array)) {
-			complete=true;
+			complete=true;rows=(unsigned)json_object_array_length(games);
 			static const char *const service_keys[]={"streamServiceType",NULL};
 			static const char *const platform_keys[]={"platform",NULL};
 			static const char *const stream_keys[]={"streamIdentifier",NULL};
@@ -349,27 +349,45 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
                 }
                 service=ps5_field(row,"streamServiceType");platform=ps5_field(row,"platform");
                 category=ps5_field(row,"category");stream=ps5_field(row,"streamIdentifier");
-                if(!pv_ps5_catalog_candidate(service,platform,category))continue;
-                candidates++;
-                if(!pv_ps5_catalog_launchable(service,platform,category,stream)){invalid++;continue;}
-				bool duplicate=false;
-				for(unsigned n=0;n<result->native_titles_count;n++)
-					if(!strcmp(result->native_titles[n].ps5_stream_id,stream)){duplicate=true;if(catalog_owned(row))result->native_titles[n].in_library=true;}
-				if(duplicate) continue;
+                if(!pv_ps5_catalog_visible(service,platform,category))continue;
+                visible++;
+                bool candidate=pv_ps5_catalog_candidate(service,platform,category);
+                bool launchable=pv_ps5_catalog_launchable(service,platform,category,stream);
+                if(candidate){candidates++;if(!launchable)invalid++;}
+                const char *pid=catalog_string(row,product_keys);
+                bool duplicate=false;
+                for(unsigned n=0;n<result->native_titles_count;n++){
+                    PlusVitaCatalogEntry *e=&result->native_titles[n];
+                    if(!pv_cloud_enum_equal(e->platform,"ps5"))continue;
+                    bool same_stream=launchable&&e->ps5_stream_id[0]&&!strcmp(e->ps5_stream_id,stream);
+                    bool same_product=pid&&strlen(pid)<sizeof(e->id)&&!strcmp(e->id,pid);
+                    if(same_stream||same_product){
+                        if(catalog_owned(row))e->in_library=true;
+                        if(launchable&&!e->ps5_stream_id[0]){snprintf(e->ps5_stream_id,sizeof(e->ps5_stream_id),"%s",stream);e->launch_id_valid=true;accepted++;}
+                        duplicate=true;break;
+                    }
+                }
+                if(duplicate)continue;
 				if(!append_catalog_entry(result,row)) {complete=false;break;}
 				PlusVitaCatalogEntry *entry=&result->native_titles[result->native_titles_count-1];
                 /* PS5 launch uses the exact streamIdentifier, not productId.
                  * Generic IDs are metadata only; retain them if valid, and
                  * never truncate a long PS5 entitlement into a launch ID. */
-                if(!entry->launch_id_valid&&strlen(stream)<sizeof(entry->id))
+                if(launchable&&!entry->launch_id_valid&&strlen(stream)<sizeof(entry->id))
                     snprintf(entry->id,sizeof(entry->id),"%s",stream);
                 snprintf(entry->platform,sizeof(entry->platform),"PS5");
-                snprintf(entry->ps5_stream_id,sizeof(entry->ps5_stream_id),"%s",stream);
-                entry->launch_id_valid=true;accepted++;
+                entry->ps2_classic=false;
+                entry->launch_id_valid=launchable;
+                if(launchable){snprintf(entry->ps5_stream_id,sizeof(entry->ps5_stream_id),"%s",stream);accepted++;}
+                else browse_only++;
 			}
 		}
 	}
 	PV_AUTH_PHASE(17);
+    PV_PS5_DIAG("catalog.ps5_rows",rows);
+    PV_PS5_DIAG("catalog.ps5_visible",visible);
+    PV_PS5_DIAG("catalog.ps5_browse_only",browse_only);
+    PV_PS5_DIAG("catalog.ps5_fetch_rc",(unsigned)err);
     PV_PS5_DIAG("catalog.ps5_candidates",candidates);
     PV_PS5_DIAG("catalog.ps5_accepted",accepted);
     PV_PS5_DIAG("catalog.ps5_invalid_id",invalid);
