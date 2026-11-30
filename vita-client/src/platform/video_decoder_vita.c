@@ -2,6 +2,9 @@
 
 #include "video_decoder_vita.h"
 #include "adaptive_stream.h"
+#if PLUS_VITA_HEVC
+#include "hevc_sw.h"
+#endif
 
 #include <psp2/sysmodule.h>
 #include <psp2/kernel/processmgr.h>
@@ -62,6 +65,12 @@ void plus_vita_video_decoder_fini(PlusVitaVideoDecoder *decoder)
 {
 	if(!decoder)
 		return;
+	#if PLUS_VITA_HEVC
+	if(decoder->software_hevc){
+		pv_hevc_close(decoder->software_hevc);
+		memset(decoder,0,sizeof(*decoder));decoder->decoder_block=-1;return;
+	}
+#endif
 	if(decoder->decoder_created)
 		sceAvcdecDeleteDecoder(&decoder->decoder);
 	if(decoder->decoder_block >= 0)
@@ -73,6 +82,19 @@ void plus_vita_video_decoder_fini(PlusVitaVideoDecoder *decoder)
 	free(decoder->input_buffer);
 	memset(decoder, 0, sizeof(*decoder));
 	decoder->decoder_block = -1;
+}
+
+int plus_vita_video_decoder_init_hevc(PlusVitaVideoDecoder *decoder,ChiakiLog *log,uint32_t width,uint32_t height)
+{
+#if PLUS_VITA_HEVC
+	if(!decoder)return -1;
+	memset(decoder,0,sizeof(*decoder));decoder->decoder_block=-1;
+	decoder->log=log;decoder->width=width;decoder->height=height;
+	decoder->software_hevc=pv_hevc_open(width,height,2);
+	return decoder->software_hevc?0:-1;
+#else
+	(void)decoder;(void)log;(void)width;(void)height;return -1;
+#endif
 }
 
 int plus_vita_video_decoder_init(PlusVitaVideoDecoder *decoder,
@@ -166,6 +188,18 @@ int plus_vita_video_decoder_decode(PlusVitaVideoDecoder *decoder,
 	uint32_t output_width, uint32_t output_height, bool *produced_frame)
 {
 	uint64_t start = sceKernelGetProcessTimeWide();
+#if PLUS_VITA_HEVC
+	if(decoder&&decoder->software_hevc){
+		decoder->last_prepare_us=0;
+		int rc=pv_hevc_decode(decoder->software_hevc,header,header_size,frame,frame_size,
+			(uint8_t*)output,output_pitch,output_width,output_height,produced_frame,
+			&decoder->picture_width,&decoder->picture_height);
+		decoder->last_decode_us=sceKernelGetProcessTimeWide()-start;
+		decoder->submissions++;
+		if(produced_frame&&*produced_frame)decoder->outputs++;
+		return rc;
+	}
+#endif
 	if(decoder)
 		decoder->last_prepare_us = decoder->last_decode_us = 0;
 	if(produced_frame)
