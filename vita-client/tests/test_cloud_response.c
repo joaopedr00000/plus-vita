@@ -41,5 +41,10 @@ int main(void){
     assert(!vp_cloud_response_key(NULL,"{\"sessionKey\":\"bad\\u0000key\"}"));
     assert(!vp_cloud_response_key(NULL,"{\"secret\":\"not-a-session-key\"}"));
     assert(!vp_cloud_response_key(NULL,"{\"sessionKey\":123}"));
+    key=vp_cloud_final_header("HTTP/1.1 200 Connection established\r\nX-Gaikai-Session: proxy\r\n\r\nHTTP/2 200\r\nx-gaikai-session: final-key\r\n\r\n","X-Gaikai-Session");
+    assert(key&&!strcmp(key,"final-key"));free(key);
+    assert(!vp_cloud_final_header("HTTP/1.1 100 Continue\r\nX-Gaikai-Session: stale\r\n\r\nHTTP/2 200\r\n\r\n","X-Gaikai-Session"));
+    assert(!vp_cloud_final_header("HTTP/2 200\r\nX-Gaikai-Session: a\r\nX-Gaikai-Session: b\r\n","X-Gaikai-Session"));
+    key=vp_cloud_final_header("HTTP/2 200\r\nX-Gaikai-Session:  key \t\r\n","X-Gaikai-Session");assert(key&&!strcmp(key,"key"));free(key);
     puts("Cloud response envelope, server-issued IDs and bounded error categories passed");return 0;
 }
