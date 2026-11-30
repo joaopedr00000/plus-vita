@@ -1344,6 +1344,7 @@ static void probe_handle_streaminfo(PlusVitaStreamProbe *probe, uint8_t *buf,
 	probe->video_height = context.video_height;
     plus_vita_diagnostic_event("video.width",(int)probe->video_width);
     plus_vita_diagnostic_event("video.height",(int)probe->video_height);
+    plus_vita_diagnostic_event("video.codec_hevc",context.hevc?1:0);
 	probe->selected_profile_index = context.selected_profile_index;
 	if(probe->capture_only)
 	{
