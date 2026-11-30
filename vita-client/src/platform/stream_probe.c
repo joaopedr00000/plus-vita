@@ -5,6 +5,9 @@
 #include "h264_config.h"
 #include "video_decoder_vita.h"
 #include "hevc_annexb.h"
+#ifndef PLUS_VITA_HEVC
+#define PLUS_VITA_HEVC 0
+#endif
 #include "video_present_vita.h"
 #include "audio_playback_vita.h"
 #include "audio_repair.h"
