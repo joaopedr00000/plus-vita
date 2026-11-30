@@ -1047,7 +1047,7 @@ static void attach_stream_diagnostic(PlusVitaApp *app)
 static void detail_view(PlusVitaApp *app, const char *notice)
 {
 	const PlusVitaCatalogEntry *game=&app->catalogue[app->matches[app->catalogue_selection]];
-	bool ps5=game->ps5_stream_id[0]||pv_catalog_platform(game->platform)==3;
+	bool ps5=game->ps5_stream_id[0]||pv_cloud_enum_equal(game->platform,"PS5");
 	char platform_line[128];
 	snprintf(platform_line,sizeof(platform_line),PV_TR("Platform: %s"),game->ps2_classic?"PS2":game->platform[0] ? game->platform : PV_TR("Not specified"));
 	snprintf(app->detail_status,sizeof(app->detail_status),"%s\n%s\n%s",game->name,platform_line,
@@ -1774,7 +1774,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(action==PLUS_VITA_ACTION_GAME && view->screen==PLUS_VITA_APP_CATALOGUE) {
 		detail_view(app,NULL);
 #if PLUS_VITA_ADAPTIVE_STREAM
-		if(app->view.detail&&app->view.detail->launch_id_valid&&!(app->view.detail->ps5_stream_id[0]||pv_catalog_platform(app->view.detail->platform)==3))
+		if(app->view.detail&&app->view.detail->launch_id_valid&&!(app->view.detail->ps5_stream_id[0]||pv_cloud_enum_equal(app->view.detail->platform,"PS5")))
 			return plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_ACTIVATE});
 #endif
 		}
@@ -1804,7 +1804,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(action==PLUS_VITA_ACTION_PLAY && (view->screen==PLUS_VITA_APP_DETAILS
 			|| view->screen==PLUS_VITA_APP_STREAM_STOPPED || (PLUS_VITA_ADAPTIVE_STREAM && view->screen==PLUS_VITA_APP_CATALOGUE && view->detail && view->detail->launch_id_valid))) {
 			PlusVitaCatalogEntry game=*view->detail;
-			if(view->screen==PLUS_VITA_APP_CATALOGUE&&(game.ps5_stream_id[0]||pv_catalog_platform(game.platform)==3)){detail_view(app,NULL);return effect;}
+			if(view->screen==PLUS_VITA_APP_CATALOGUE&&(game.ps5_stream_id[0]||pv_cloud_enum_equal(game.platform,"PS5"))){detail_view(app,NULL);return effect;}
 			effect=operation(app,PLUS_VITA_EFFECT_PLAY,"Preparing a cloud session. Circle cancels.",true);
 			effect.game=game;effect.controls=app->controls;
 #if PLUS_VITA_PS5_EXPERIMENTAL
