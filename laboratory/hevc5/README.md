@@ -1,0 +1,7 @@
+# VitaPlus HEVC Lab 5
+Standalone benchmark; does not modify VitaPlus B10 or Lab 4. X starts, Circle cancels/exits. Log: ux0:data/VitaPlus-HEVC-Lab5.log.
+CPU3 is probed using the existing Lab 4 affinity code; four-core profiles skip if unavailable. No kernel patch is installed.
+120 cases: 480p60, 540p30/60, 720p30/60 at 2/3/5 Mbps, four seconds of synthetic video each. Profiles:
+0 = three-core sequential file input; 1 = four-core sequential file input; 2 = four-core sequential RAM preload; 3 = four-core RAM pipeline two textures/queue slots; 4 = four-core RAM pipeline three; 5 = three-core RAM pipeline two; 6 = four-core file pipeline two; 7 = four-core slice-threaded RAM pipeline two.
+SDL/GXM calls stay on the main thread. The bounded queue uses AVFrame references (no additional pixel copy in the queue); SDL texture upload is still a copy. FFmpeg uses the existing NEON-enabled Vita build. Host validates decoded frames, checksums, queue limits and service timestamp counts; it does not emulate Vita GPU.
+Service latency is local submit-to-render-call-completion (host: consumption only), not display scanout or controller-to-screen latency. Pipeline stage times overlap; do not sum them. RAM preload time is logged separately. Logs include initial decode/present, P50/P95/P99/max, queue waits, checksum cost and detected CPU flags. No real PS5 networking or long soak yet; those require separate tests.
