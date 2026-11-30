@@ -121,13 +121,15 @@ static void *allocate(void *context)
 		.progress=progress, .is_cancelled=cancelled, .user=play
 	};
 #if PLUS_VITA_HEVC_GXM && PLUS_VITA_HEVC_REQUEST
-    if(ps5)config.bitrate_kbps=2000; /* Initial bandwidth hint; server decides actual stream rate. */
+    if(ps5){config.resolution=540;config.bitrate_kbps=2000;} /* Experimental target; service decides actual stream rate. */
 #endif
 	ChiakiLog log;
 	chiaki_log_init(&log,CHIAKI_LOG_INFO | CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR,
 		plus_vita_diagnostic_chiaki_log,NULL);
 	plus_vita_diagnostic_event("allocation.begin",0);
     plus_vita_diagnostic_event("video.request_kbps",config.bitrate_kbps);
+    plus_vita_diagnostic_event("video.request_height",config.resolution);
+    if(ps5)plus_vita_diagnostic_event("video.request_fps",60); /* Target, not negotiated FPS. */
     const unsigned mode=pv_cloud_client_mode(ps5,job->stream_options);
 #if defined(__vita__) && PLUS_VITA_PS5_EXPERIMENTAL
     plus_vita_set_portal_envelope(mode==2u);
@@ -167,7 +169,7 @@ bool plus_vita_play_start(PlusVitaPlay *play,const PlusVitaAppEffect *effect)
 		|| !effect->store_language[0] || !effect->language[0]
 		|| !effect->credential.length) return false;
 	#if PLUS_VITA_PS5_EXPERIMENTAL
-    if(effect->game.ps5_stream_id[0]&&!plus_vita_cloud_identifier_valid(effect->game.ps5_stream_id))return false;
+    if((effect->game.ps5_stream_id[0]||pv_cloud_enum_equal(effect->game.platform,"PS5"))&&!plus_vita_cloud_identifier_valid(effect->game.ps5_stream_id))return false;
 	if((strcmp(effect->datacenter,PLUS_VITA_DC_DISCOVER) && !plus_vita_manual_dc_valid(effect->datacenter))
 		|| !plus_vita_bitrate_valid(effect->bitrate_kbps)) return false;
 	#endif
