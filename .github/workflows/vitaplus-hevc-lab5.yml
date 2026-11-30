@@ -1,0 +1,80 @@
+name: VitaPlus HEVC Lab 5
+on:
+  push:
+    branches: ['lab/hevc-pipeline']
+    paths: ['laboratory/hevc5/**', '.github/workflows/vitaplus-hevc-lab5.yml', 'laboratory/hevc4/affinity.h']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hevc-lab5-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libavcodec-dev libavutil-dev libswscale-dev
+      - name: Generate Lab 5 fixtures and validate sequential and parallel decoders
+        run: |
+          python3 laboratory/hevc5/generate.py /tmp/fixtures
+          cc -std=c11 -pthread -O2 -Wall -Wextra -Ivita-client/src/platform laboratory/hevc5/main.c $(pkg-config --cflags --libs libavcodec libavutil libswscale) -o /tmp/lab5
+          /tmp/lab5 /tmp/fixtures > host.log
+          python3 - <<'PY'
+          from collections import defaultdict
+          rows=[dict(x.split('=',1) for x in l.split()[1:]) for l in open('host.log') if l.startswith('CASE ')]
+          assert len(rows)==120, len(rows)
+          hashes=defaultdict(set)
+          for r in rows:
+              assert r['rc']=='0' and r['submitted']==r['decoded']==r['frames'],r
+              assert r['latency_samples']==r['frames'],r
+              assert int(r['queue_peak'])<=int(r['buffers']),r
+              assert (int(r['queue_peak'])>0)==(r['async']=='1'),r
+              hashes[r['w'],r['h'],r['input_fps'],r['target_kbps']].add(r['checksum'])
+          assert all(len(v)==1 for v in hashes.values()),hashes
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lab5-fixtures
+          path: /tmp/fixtures
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lab5-host-results
+          path: host.log
+  vita:
+    needs: host
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lab5-fixtures
+          path: build/fixtures
+      - name: Build dependencies
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test -f "$VITASDK/arm-vita-eabi/include/SDL2/SDL.h" || vdpm install sdl2
+          sh tools/build-vita-hevc.sh "$PWD/build/ffmpeg"
+      - name: Compile and package standalone VPK
+        run: |
+          cmake -S laboratory/hevc5 -B build/lab5 -DCMAKE_BUILD_TYPE=Release -DFFMPEG_ROOT="$PWD/build/ffmpeg" -DFIXTURE_ROOT="$PWD/build/fixtures"
+          cmake --build build/lab5 --parallel 2
+          mkdir -p dist
+          cp build/lab5/VitaPlus-HEVC-Lab5.vpk dist/
+          cp laboratory/hevc5/README.md dist/
+          cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
+          git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
+          git -C build/ffmpeg/ffmpeg-source archive --format=tar.gz --prefix=ffmpeg/ HEAD > dist/ffmpeg-source.tar.gz
+          cp build/ffmpeg/ffmpeg-source/COPYING.LGPLv2.1 build/ffmpeg/ffmpeg-source/COPYING.LGPLv3 dist/
+          (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VitaPlus-HEVC-Lab5
+          path: dist/
+          if-no-files-found: error
