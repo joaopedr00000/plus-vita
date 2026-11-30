@@ -1556,7 +1556,10 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(event.status==PLUS_VITA_RESULT_STREAM_STOPPED) stream_stopped_view(app);
 		else if(event.status==PLUS_VITA_RESULT_SERVICE_ERROR)
 #if PLUS_VITA_PS5_EXPERIMENTAL
-			detail_view(app,"Server discovery failed before a list was received. Try Play again.");
+			if(event.stream_diagnostic.phase==6 &&
+            (event.stream_diagnostic.http==401||event.stream_diagnostic.http==403))
+            detail_view(app,"PS5 session authorization refused. Check eligibility and sign-in on the official service. No video was started.");
+        else detail_view(app,"Server discovery failed before a list was received. Try Play again.");
 #else
 			detail_view(app,"The cloud service could not start this session.\nTry Play again.");
 #endif

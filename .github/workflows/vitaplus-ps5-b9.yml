@@ -1,4 +1,4 @@
-name: VitaPlus B9 experimental PS5 codecs
+name: VitaPlus B9 Auth3 experimental PS5 codecs
 on:
   push:
     branches: ['experimental/ps5-codecs-b9']
@@ -11,6 +11,9 @@ on:
       - '.github/workflows/vitaplus-ps5-b9.yml'
       - 'release/v0.0.7-b9-experimental.md'
   workflow_dispatch:
+concurrency:
+  group: vitaplus-b9-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -96,7 +99,7 @@ jobs:
         run: |
           cmake --build build/b9 --parallel 2
           mkdir -p dist
-          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b9-$VARIANT-auth2.vpk"
+          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b9-$VARIANT-auth3.vpk"
           cp release/v0.0.7-b9-experimental.md dist/
           if [ "$VARIANT" = HEVC ]; then
             cp build/hevc-lab/VitaPlus-HEVC-Lab.vpk dist/
@@ -110,6 +113,6 @@ jobs:
           (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-B9-${{ matrix.variant }}-auth2-experimental
+          name: VitaPlus-B9-${{ matrix.variant }}-auth3-experimental
           path: dist/
           if-no-files-found: error

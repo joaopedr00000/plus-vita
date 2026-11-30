@@ -99,6 +99,22 @@ invalid:
     {volatile char *wipe=out;for(size_t j=0;j<n;j++)wipe[j]=0;}
     free(out);return NULL;
 }
+/* Require the configured OAuth callback and reject explicit error responses.
+ * Decode exactly once, preserving the opaque code and literal plus signs. */
+static inline char *vp_cloud_oauth_callback(const char *url,const char *expected)
+{
+    if(!url||!expected||!*expected||strlen(url)>16384)return NULL;
+    size_t n=strlen(expected);
+    if(strncmp(url,expected,n)||url[n]!='?')return NULL;
+    const char *end=strchr(url+n,'#');if(!end)end=url+strlen(url);
+    for(const char *p=url+n+1;p<end;){
+        const char *next=memchr(p,'&',(size_t)(end-p));if(!next)next=end;
+        if((next-p>=6&&!memcmp(p,"error=",6))||
+           (next-p>=18&&!memcmp(p,"error_description=",18)))return NULL;
+        p=next==end?end:next+1;
+    }
+    return vp_cloud_oauth_code(url);
+}
 static inline bool vp_cloud_key_valid(const char *key,size_t len)
 {
     if(!key||!len||len>=16384)return false;

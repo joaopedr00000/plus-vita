@@ -46,5 +46,11 @@ int main(void){
     assert(!vp_cloud_final_header("HTTP/1.1 100 Continue\r\nX-Gaikai-Session: stale\r\n\r\nHTTP/2 200\r\n\r\n","X-Gaikai-Session"));
     assert(!vp_cloud_final_header("HTTP/2 200\r\nX-Gaikai-Session: a\r\nX-Gaikai-Session: b\r\n","X-Gaikai-Session"));
     key=vp_cloud_final_header("HTTP/2 200\r\nX-Gaikai-Session:  key \t\r\n","X-Gaikai-Session");assert(key&&!strcmp(key,"key"));free(key);
+    code=vp_cloud_oauth_callback("gaikai://local?code=a%252Fb","gaikai://local");
+    assert(code&&!strcmp(code,"a%2Fb"));free(code);
+    assert(!vp_cloud_oauth_callback("gaikai://local.evil?code=a","gaikai://local"));
+    assert(!vp_cloud_oauth_callback("gaikai://local?error=access_denied&code=a","gaikai://local"));
+    assert(!vp_cloud_oauth_callback("gaikai://local?code=a&code=b","gaikai://local"));
+    assert(!vp_cloud_oauth_callback("https://example.org/?code=a","gaikai://local"));
     puts("Cloud response envelope, server-issued IDs and bounded error categories passed");return 0;
 }
