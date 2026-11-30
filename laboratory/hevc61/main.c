@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <pthread.h>
+#include <libavutil/cpu.h>
+#include <libavutil/imgutils.h>
+#include <libswscale/swscale.h>
+#include <libavcodec/avcodec.h>
+#include <libavutil/log.h>
+#include "hevc_annexb.h"
+#ifdef __vita__
+#define SDL_MAIN_HANDLED
+#include <SDL2/SDL.h>
+#include <debugScreen.h>
+#include <psp2/ctrl.h>
+#include <psp2/power.h>
+#include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/threadmgr.h>
+#include <psp2/kernel/sysmem.h>
+#else
+#include <time.h>
+#endif
+#include "../hevc4/affinity.h"
+#include "ui.h"
+#include "journal.h"
+typedef struct {const char *name;unsigned threads,frame,pin,buffers,preload,display,async,verify,pace,reduce,no_clear,no_neon;} Profile;
+// P0 reproduces Lab 5 P2; P1/P7 isolate checksum and clear costs.
+static const Profile profiles[]={
+ {"FRAME4 BASE",4,1,2,2,1,1,0,1,0,0,0,0},
+ {"FRAME4 NO HASH",4,1,2,2,1,1,0,0,0,0,0,0},
+ {"FRAME3",3,1,0,2,1,1,0,1,0,0,0,0},
+ {"FRAME2",2,1,0,2,1,1,0,1,0,0,0,0},
+ {"SLICE4",4,0,2,2,1,1,0,1,0,0,0,0},
+ {"SLICE3",3,0,0,2,1,1,0,1,0,0,0,0},
+ {"SLICE2",2,0,0,2,1,1,0,1,0,0,0,0},
+ {"FRAME4 NO CLEAR",4,1,2,2,1,1,0,0,0,0,1,0},
+ {"FRAME4 SCALE540",4,1,2,2,1,1,0,1,0,1,0,0},
+ {"FRAME4 PACED",4,1,2,2,1,1,0,1,1,0,0,0},
+ {"SLICE4 PACED",4,0,2,2,1,1,0,1,1,0,0,0},
+ {"SLICE3 PACED",3,0,0,2,1,1,0,1,1,0,0,0},
+ {"FRAME4 NO NEON",4,1,2,2,1,1,0,1,0,0,0,1},
+ {"SLICE4 PIPE PACED",4,0,2,2,1,1,1,1,1,0,0,0}
+};
+#define NPROFILES (sizeof(profiles)/sizeof(profiles[0]))
+static FILE *out;
+static unsigned done,total,failed,skipped;static int cpu_flags;static int cancelled;
+static char current[64],last[80]="READY";
+#ifdef __vita__
+static SDL_Window *win;static SDL_Renderer *renderer;
+static int orig_gpu;
+static SDL_Texture *pool[2];static unsigned pool_w,pool_h;
+static unsigned heartbeat,watch_active,watch_case;
+static SceUID watchdog=-1;
+#endif
+static void pulse(void){
+#ifdef __vita__
+    __atomic_store_n(&heartbeat,sceKernelGetProcessTimeLow(),__ATOMIC_RELEASE);
+#endif
+}
+static void checkpoint(const char *stage){pulse();fprintf(out,"STAGE %s\n",stage);fflush(out);}
+static void memory_snapshot(const char *stage){
+#ifdef __vita__
+    SceKernelFreeMemorySizeInfo info={.size=sizeof(info)};
+    int rc=sceKernelGetFreeMemorySize(&info);
+    fprintf(out,"MEM stage=%s rc=%d user=%d cdram=%d phycont=%d\n",stage,rc,info.size_user,info.size_cdram,info.size_phycont);fflush(out);
+#else
+    (void)stage;
+#endif
+}
+#ifdef __vita__
+static int watchdog_main(SceSize args,void *arg){
+    (void)args;(void)arg;
+    for(;;){
+        sceKernelDelayThread(250000);
+        if(__atomic_load_n(&watch_active,__ATOMIC_ACQUIRE)){
+            unsigned last_tick=__atomic_load_n(&heartbeat,__ATOMIC_ACQUIRE);
+            if((uint32_t)(sceKernelGetProcessTimeLow()-last_tick)>45000000u){
+                FILE *f=fopen("ux0:data/VitaPlus-HEVC-Lab61-watchdog.log","a");
+                if(f){fprintf(f,"WATCHDOG case=%u no_main_progress_us=45000000\n",__atomic_load_n(&watch_case,__ATOMIC_ACQUIRE));fclose(f);}
+                // Never free decoder or GPU resources while a stuck thread may own them.
+                sceKernelExitProcess(61);return 0;
+            }
+        }
+    }
+}
+static void watchdog_start(void){
+    watchdog=sceKernelCreateThread("PVHEVC61Watch",watchdog_main,0x10000100,0x10000,0,0x10000,NULL);
+    int rc=watchdog<0?(int)watchdog:sceKernelStartThread(watchdog,0,NULL);
+    fprintf(out,"WATCHDOG_INIT thread=%d rc=%d\n",watchdog,rc);fflush(out);
+    if(rc<0&&watchdog>=0){sceKernelDeleteThread(watchdog);watchdog=-1;}
+}
+static void pool_clear(void){
+    for(unsigned i=0;i<2;i++){if(pool[i])SDL_DestroyTexture(pool[i]);pool[i]=NULL;}
+    pool_w=pool_h=0;
+}
+static int pool_prepare(unsigned w,unsigned h){
+    if(pool[0]&&pool[1]&&pool_w==w&&pool_h==h)return 0;
+    checkpoint("gpu.pool_release");pool_clear();
+    for(unsigned i=0;i<2;i++){
+        checkpoint(i?"gpu.texture1.create":"gpu.texture0.create");
+        pool[i]=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_IYUV,SDL_TEXTUREACCESS_STREAMING,w,h);
+        if(!pool[i]){pool_clear();return -21;}
+        SDL_SetTextureBlendMode(pool[i],SDL_BLENDMODE_NONE);
+    }
+    pool_w=w;pool_h=h;checkpoint("gpu.pool_ready");return 0;
+}
+#endif
+static int stopped(void){
+#ifdef __vita__
+    SDL_Event e;while(SDL_PollEvent(&e)){}
+    SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);if(p.buttons&SCE_CTRL_CIRCLE)cancelled=1;return cancelled;
+#else
+    return 0;
+#endif
+}
+static uint64_t now(void){
+#ifdef __vita__
+    return sceKernelGetProcessTimeWide();
+#else
+    struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000000u+t.tv_nsec/1000u;
+#endif
+}
+static void sleep_us(uint64_t us){
+#ifdef __vita__
+    sceKernelDelayThread((unsigned)us);
+#else
+    struct timespec t={(time_t)(us/1000000u),(long)(us%1000000u)*1000};while(nanosleep(&t,&t)<0&&errno==EINTR){}
+#endif
+}
+static void progress(void){
+#ifdef __vita__
+    if(renderer){dashboard(renderer,done,total,current,last,"CIRCLE CANCELS - LOG SAVED");sceKernelDelayThread(160000);}
+    else psvDebugScreenPrintf("%u/%u %s %s\n",done,total,current,last);
+#endif
+}
+static int u32(FILE *f,unsigned *v){unsigned char b[4];if(fread(b,1,4,f)!=4)return -1;*v=(unsigned)b[0]|((unsigned)b[1]<<8)|((unsigned)b[2]<<16)|((unsigned)b[3]<<24);return 0;}
+static enum AVPixelFormat pixfmt(AVCodecContext *ctx,const enum AVPixelFormat *f){(void)ctx;for(;*f!=AV_PIX_FMT_NONE;f++)if(*f==AV_PIX_FMT_YUV420P)return *f;return AV_PIX_FMT_NONE;}
+typedef struct {
+    const Profile *p;AVCodecContext *ctx;AVPacket *pkt;AVFrame *frame;AVPacket **cached;
+    unsigned w,h,n,submitted,decoded,shown,active,first_output,fps,tw,th,late_frames,submit_late,over_budget;
+    struct SwsContext *scale; AVFrame *scaled; uint64_t scale_us,wait_us,arrival_late_max,upload_bytes;
+    uint64_t arrival_at[240],end_to_end[240];unsigned end_n;
+    uint64_t dec,upload,present,io,hash,start,first_us,preload_us,bytes,hash_us,first_present_us,producer_wait,consumer_wait;
+    uint64_t submitted_at[240],latency[240]; unsigned lat_n,queue_peak;
+    pthread_mutex_t lock; pthread_cond_t readable,writable; AVFrame *queue[3]; unsigned head,count; int finished,producer_rc,abort; FILE *input;
+#ifdef __vita__
+    SDL_Texture *tex[3];
+#endif
+} Case;
+static void dispose(Case *s){
+#ifdef __vita__
+    // Texture ownership belongs to the persistent renderer pool, not to each case.
+    checkpoint("cleanup.texture_refs");
+#endif
+    checkpoint("cleanup.scaler");sws_freeContext(s->scale);av_frame_free(&s->scaled);
+    checkpoint("cleanup.frame_packet");av_frame_free(&s->frame);av_packet_free(&s->pkt);
+    checkpoint("cleanup.decoder_begin");avcodec_free_context(&s->ctx);checkpoint("cleanup.decoder_end");
+    checkpoint("cleanup.cached_packets");if(s->cached){for(unsigned i=0;i<s->n;i++)av_packet_free(&s->cached[i]);free(s->cached);}
+    checkpoint("cleanup.affinity");affinity_end();checkpoint("cleanup.done");
+}
+static int read_packet(FILE *f,AVPacket *pkt,unsigned idx,uint64_t *bytes){
+    unsigned n;av_packet_unref(pkt);
+    if(u32(f,&n)||!n||n>2u*1024u*1024u||*bytes+n>32u*1024u*1024u||av_new_packet(pkt,(int)n)<0||fread(pkt->data,1,n,f)!=n)return -3;
+    PvHevcNal nal;if(!pv_hevc_annexb(pkt->data,n,&nal)||!nal.vcl)return -4;
+    pkt->pts=idx;pkt->dts=idx;*bytes+=n;return 0;
+}
+static int init(Case *s){
+    checkpoint("init.find_decoder");const AVCodec *c=avcodec_find_decoder(AV_CODEC_ID_HEVC);if(!c)return -10;
+    checkpoint("init.alloc");s->ctx=avcodec_alloc_context3(c);s->pkt=av_packet_alloc();s->frame=av_frame_alloc();
+    if(!s->ctx||!s->pkt||!s->frame)return -11;
+    s->ctx->width=s->w;s->ctx->height=s->h;s->ctx->max_pixels=1280LL*736;s->ctx->thread_count=s->p->threads;
+    s->ctx->thread_type=s->p->frame?FF_THREAD_FRAME:FF_THREAD_SLICE;
+    if(!s->p->frame)s->ctx->flags|=AV_CODEC_FLAG_LOW_DELAY;
+    s->ctx->get_format=pixfmt;s->ctx->err_recognition=AV_EF_EXPLODE;
+    checkpoint("init.avcodec_open_begin");int rc=avcodec_open2(s->ctx,c,NULL);affinity_opened();
+    checkpoint("init.avcodec_open_end");if(rc<0)return rc;
+    s->active=s->ctx->active_thread_type;
+    s->tw=s->w;s->th=s->h;
+    if(s->p->reduce&&s->h>540){
+        checkpoint("init.scaler");s->tw=960;s->th=540;
+        s->scaled=av_frame_alloc();if(!s->scaled)return -40;
+        s->scaled->format=AV_PIX_FMT_YUV420P;s->scaled->width=s->tw;s->scaled->height=s->th;
+        if(av_frame_get_buffer(s->scaled,32)<0)return -40;
+        s->scale=sws_getContext(s->w,s->h,AV_PIX_FMT_YUV420P,s->tw,s->th,AV_PIX_FMT_YUV420P,SWS_FAST_BILINEAR,NULL,NULL,NULL);
+        if(!s->scale)return -40;
+    }
+#ifdef __vita__
+    if(s->p->display){
+        if(!renderer)return -20;
+        int grc=pool_prepare(s->tw,s->th);if(grc<0)return grc;
+        for(unsigned i=0;i<s->p->buffers;i++)s->tex[i]=pool[i];
+    }
+#endif
+    return 0;
+}
+static int render_frame(Case *s,AVFrame *f){
+    pulse();
+    AVFrame *image=f;
+    if(s->scale){
+        uint64_t t=now();
+        if(sws_scale(s->scale,(const uint8_t *const*)f->data,f->linesize,0,s->h,s->scaled->data,s->scaled->linesize)!=(int)s->th)return -41;
+        s->scale_us+=now()-t;image=s->scaled;
+    }
+    s->upload_bytes+=(uint64_t)s->tw*s->th*3/2;
+#ifdef __vita__
+    if(s->p->display){
+        SDL_Texture *tex=s->tex[s->shown%s->p->buffers];
+        if(s->shown==0)checkpoint("first_upload");
+        uint64_t t=now();
+        int rc=SDL_UpdateYUVTexture(tex,NULL,image->data[0],image->linesize[0],image->data[1],image->linesize[1],image->data[2],image->linesize[2]);
+        s->upload+=now()-t;if(rc<0)return -22;
+        if(s->shown==0)checkpoint("first_present");
+        t=now();if((!s->p->no_clear&&SDL_RenderClear(renderer)<0)||SDL_RenderCopy(renderer,tex,NULL,NULL)<0)return -23;
+        SDL_RenderPresent(renderer);s->present+=now()-t;s->shown++;
+        if(s->shown==1)checkpoint("first_present_ok");
+    }
+#endif
+    (void)image;
+    pulse();uint64_t t_done=now();
+    if(!s->first_present_us)s->first_present_us=t_done-s->start;
+    if(f->pts>=0&&f->pts<(int64_t)s->n&&s->lat_n<240&&s->submitted_at[f->pts]){
+        uint64_t service=t_done-s->submitted_at[f->pts];s->latency[s->lat_n++]=service;
+        if(service>1000000u/s->fps)s->over_budget++;
+        if(s->p->pace&&s->end_n<240){
+            uint64_t delay=t_done-s->arrival_at[f->pts];s->end_to_end[s->end_n++]=delay;
+            // Allow intrinsic decoder reordering delay; count extra full frame of delay.
+            uint64_t budget=(uint64_t)(s->p->frame?s->p->threads+1:2)*1000000u/s->fps;
+            if(delay>budget)s->late_frames++;
+        }
+    }
+    return 0;
+}
+static int output(Case *s){
+    AVFrame *f=s->frame; uint64_t hash_start=now();
+    if(f->width!=(int)s->w||f->height!=(int)s->h||f->format!=AV_PIX_FMT_YUV420P||f->decode_error_flags||(f->flags&AV_FRAME_FLAG_CORRUPT))return -14;
+    for(unsigned i=0;i<3;i++){unsigned w=i?s->w/2:s->w,h=i?s->h/2:s->h;
+        if(!f->data[i]||f->linesize[i]<(int)w)return -14;
+        if(s->p->verify)for(unsigned y=0;y<h;y+=17)for(unsigned x=0;x<w;x+=19)s->hash=s->hash*1099511628211ULL^f->data[i][(size_t)y*f->linesize[i]+x];}
+    s->hash_us+=now()-hash_start;
+    s->decoded++;
+    if(s->decoded==1){s->first_output=s->submitted;s->first_us=now()-s->start;}
+    if(!s->p->async)return render_frame(s,f);
+    AVFrame *copy=av_frame_clone(f);if(!copy)return -12;
+    pthread_mutex_lock(&s->lock);
+    uint64_t t=now();while(s->count==s->p->buffers&&!__atomic_load_n(&s->abort,__ATOMIC_ACQUIRE))pthread_cond_wait(&s->writable,&s->lock);
+    s->producer_wait+=now()-t;
+    if(__atomic_load_n(&s->abort,__ATOMIC_ACQUIRE)){pthread_mutex_unlock(&s->lock);av_frame_free(&copy);return -2;}
+    s->queue[(s->head+s->count)%s->p->buffers]=copy;s->count++;
+    if(s->count>s->queue_peak)s->queue_peak=s->count;
+    pthread_cond_signal(&s->readable);pthread_mutex_unlock(&s->lock);return 0;
+}
+static int receive(Case *s,int final){
+    for(;;){uint64_t t=now();int rc=avcodec_receive_frame(s->ctx,s->frame);s->dec+=now()-t;
+        if(rc==AVERROR_EOF)return final?0:-17;
+        if(rc==AVERROR(EAGAIN))return final?-18:0;
+        if(rc<0)return rc;
+        rc=output(s);av_frame_unref(s->frame);if(rc<0)return rc;
+    }
+}
+static int decode_loop(Case *s){
+    int rc; FILE *f=s->input;
+    for(unsigned i=0;i<s->n;i++){
+        if((!s->p->async&&stopped())||__atomic_load_n(&s->abort,__ATOMIC_ACQUIRE)||now()-s->start>120000000u)return -2;
+        uint64_t t=now();AVPacket *pkt=s->cached?s->cached[i]:s->pkt;
+        if(!s->cached){rc=read_packet(f,pkt,i,&s->bytes);if(rc<0)return rc;}s->io+=now()-t;
+        if(s->p->pace){
+            uint64_t due=s->start+(uint64_t)i*1000000u/s->fps;s->arrival_at[i]=due;
+            uint64_t before=now(),cur=before;
+            while(cur<due){
+                if(__atomic_load_n(&s->abort,__ATOMIC_ACQUIRE))return -2;
+                uint64_t wait=due-cur;sleep_us(wait>2000?2000:wait);cur=now();
+            }
+            s->wait_us+=cur-before;
+            uint64_t late=cur-due;
+            if(late>1000000u/s->fps)s->submit_late++;
+            if(late>s->arrival_late_max)s->arrival_late_max=late;
+        }
+        s->submitted_at[i]=now();t=now();rc=avcodec_send_packet(s->ctx,pkt);s->dec+=now()-t;
+        if(!s->cached)av_packet_unref(pkt);if(rc<0)return rc;s->submitted++;
+        rc=receive(s,0);if(rc<0)return rc;
+    }
+    uint64_t t=now();rc=avcodec_send_packet(s->ctx,NULL);s->dec+=now()-t;
+    return rc<0?rc:receive(s,1);
+}
+static void *produce(void *arg){
+    Case *s=arg;int rc=decode_loop(s);
+    pthread_mutex_lock(&s->lock);s->producer_rc=rc;s->finished=1;pthread_cond_broadcast(&s->readable);pthread_mutex_unlock(&s->lock);
+    return NULL;
+}
+static int pipeline(Case *s){
+    pthread_t worker;int rc=0;
+    if(pthread_mutex_init(&s->lock,NULL))return -30;
+    if(pthread_cond_init(&s->readable,NULL)){pthread_mutex_destroy(&s->lock);return -30;}
+    if(pthread_cond_init(&s->writable,NULL)){pthread_cond_destroy(&s->readable);pthread_mutex_destroy(&s->lock);return -30;}
+    checkpoint("pipeline.worker_create");if(pthread_create(&worker,NULL,produce,s)){rc=-31;goto cleanup;}
+    checkpoint("pipeline.worker_started");
+    for(;;){
+        pthread_mutex_lock(&s->lock);uint64_t t=now();
+        while(!s->count&&!s->finished)pthread_cond_wait(&s->readable,&s->lock);
+        s->consumer_wait+=now()-t;
+        if(!s->count&&s->finished){rc=s->producer_rc;pthread_mutex_unlock(&s->lock);break;}
+        AVFrame *f=s->queue[s->head];s->queue[s->head]=NULL;s->head=(s->head+1)%s->p->buffers;s->count--;
+        pthread_cond_signal(&s->writable);pthread_mutex_unlock(&s->lock);
+        rc=stopped()?-2:render_frame(s,f);av_frame_free(&f);
+        if(rc<0){pthread_mutex_lock(&s->lock);__atomic_store_n(&s->abort,1,__ATOMIC_RELEASE);pthread_cond_broadcast(&s->writable);pthread_mutex_unlock(&s->lock);break;}
+    }
+    checkpoint("pipeline.join_begin");pthread_join(worker,NULL);checkpoint("pipeline.join_end");
+cleanup:
+    for(unsigned i=0;i<3;i++)av_frame_free(&s->queue[i]);
+    pthread_cond_destroy(&s->writable);pthread_cond_destroy(&s->readable);pthread_mutex_destroy(&s->lock);return rc;
+}
+static int cmp_u64(const void *a,const void *b){uint64_t x=*(const uint64_t*)a,y=*(const uint64_t*)b;return (x>y)-(x<y);}
+static uint64_t percentile(Case *s,unsigned pct){return s->lat_n?s->latency[(s->lat_n*pct+99)/100-1]:0;}
+static int run(const char *path,unsigned w,unsigned h,unsigned fps,unsigned frames,unsigned bitrate,unsigned profile){
+    const Profile *p=&profiles[profile];Case s={.p=p,.w=w,.h=h,.fps=fps};FILE *f=NULL;unsigned fw,fh;int rc=-1;uint64_t elapsed=0;
+    snprintf(current,sizeof(current),"%uP %uFPS %s",h,fps,p->name);progress();
+    fprintf(out,"BEGIN w=%u h=%u fps=%u frames=%u target_kbps=%u profile=%u\n",w,h,fps,frames,bitrate,profile);fflush(out);
+    memory_snapshot("before_case");checkpoint("init.affinity_begin");rc=affinity_begin(p->pin);checkpoint("init.affinity_end");if(rc<0)goto finish;
+    checkpoint("init.fixture_open");f=fopen(path,"rb");if(!f||u32(f,&s.n)||u32(f,&fw)||u32(f,&fh)||fw!=w||fh!=h||s.n!=frames||s.n>240){rc=-3;goto finish;}s.input=f;
+    checkpoint("init.cpu_flags");av_force_cpu_flags(p->no_neon?(cpu_flags&~AV_CPU_FLAG_NEON):cpu_flags);
+    rc=init(&s);if(rc<0)goto finish;
+    checkpoint("decoder_ready");
+    if(p->preload){
+        checkpoint("init.preload_begin");uint64_t t=now();s.cached=calloc(s.n,sizeof(*s.cached));if(!s.cached){rc=-12;goto finish;}
+        for(unsigned i=0;i<s.n;i++){s.cached[i]=av_packet_alloc();if(!s.cached[i]){rc=-12;goto finish;}rc=read_packet(f,s.cached[i],i,&s.bytes);if(rc<0)goto finish;}
+        s.preload_us=now()-t;checkpoint("init.preload_end");
+    }
+    checkpoint("run.begin");s.start=now();
+    rc=p->async?pipeline(&s):decode_loop(&s);
+    if(rc<0)goto timing;
+    rc=s.decoded==s.n&&fgetc(f)==EOF?0:-5;
+    if(rc==0&&!affinity_valid(p->frame?p->threads:p->threads-1))rc=-24;
+    if(rc==0&&(s.lat_n!=s.n||(p->pace&&s.end_n!=s.n)))rc=-25;
+#ifdef __vita__
+    if(rc==0&&p->display&&s.shown!=s.n)rc=-6;
+#endif
+timing: elapsed=now()-s.start;
+finish:
+    affinity_opened();
+    fprintf(out,"CASE w=%u h=%u input_fps=%u frames=%u target_kbps=%u profile=%u threads=%u frame=%u affinity_policy=%u buffers=%u preload=%u display=%u active_thread_type=%u submitted=%u decoded=%u shown=%u rc=%d decode_us=%llu upload_us=%llu present_us=%llu input_us=%llu preload_us=%llu elapsed_us=%llu first_output_packets=%u first_output_us=%llu bytes=%llu checksum=%016llx",
+        w,h,fps,frames,bitrate,profile,p->threads,p->frame,p->pin,p->buffers,p->preload,p->display,s.active,s.submitted,s.decoded,s.shown,rc,
+        (unsigned long long)s.dec,(unsigned long long)s.upload,(unsigned long long)s.present,(unsigned long long)s.io,(unsigned long long)s.preload_us,(unsigned long long)elapsed,s.first_output,(unsigned long long)s.first_us,(unsigned long long)s.bytes,(unsigned long long)s.hash);
+#ifdef __vita__
+    fprintf(out," gpu_mhz=%d",scePowerGetGpuClockFrequency());
+#endif
+    qsort(s.latency,s.lat_n,sizeof(s.latency[0]),cmp_u64);
+    fprintf(out," async=%u queue_peak=%u producer_wait_us=%llu consumer_wait_us=%llu hash_us=%llu first_present_us=%llu latency_samples=%u service_p50_us=%llu service_p95_us=%llu service_p99_us=%llu service_max_us=%llu",p->async,s.queue_peak,(unsigned long long)s.producer_wait,(unsigned long long)s.consumer_wait,(unsigned long long)s.hash_us,(unsigned long long)s.first_present_us,s.lat_n,(unsigned long long)percentile(&s,50),(unsigned long long)percentile(&s,95),(unsigned long long)percentile(&s,99),(unsigned long long)percentile(&s,100));
+    qsort(s.end_to_end,s.end_n,sizeof(s.end_to_end[0]),cmp_u64);
+    fprintf(out," verify=%u paced=%u texture_w=%u texture_h=%u reduce=%u no_clear=%u neon=%d scale_us=%llu nominal_upload_bytes=%llu pace_wait_us=%llu submit_late=%u arrival_late_max_us=%llu service_over_frame=%u arrival_late_frames=%u arrival_samples=%u arrival_p95_us=%llu arrival_max_us=%llu",p->verify,p->pace,s.tw,s.th,p->reduce,p->no_clear,!!(av_get_cpu_flags()&AV_CPU_FLAG_NEON),(unsigned long long)s.scale_us,(unsigned long long)s.upload_bytes,(unsigned long long)s.wait_us,s.submit_late,(unsigned long long)s.arrival_late_max,s.over_budget,s.late_frames,s.end_n,(unsigned long long)(s.end_n?s.end_to_end[(s.end_n*95+99)/100-1]:0),(unsigned long long)(s.end_n?s.end_to_end[s.end_n-1]:0));
+    fputc('\n',out);affinity_report(out);fflush(out);
+    dispose(&s);checkpoint("cleanup.cpu_flags");av_force_cpu_flags(cpu_flags);if(f)fclose(f);memory_snapshot("after_case");done++;
+    if(rc==-20)skipped++;else if(rc<0)failed++;
+    unsigned rate=elapsed?(unsigned)((uint64_t)s.decoded*1000000u/elapsed):0;
+    snprintf(last,sizeof(last),"%s %u FPS - %u ERRORS",rc==0?"PASS":rc==-20?"SKIP":"FAIL",rate,failed);return rc;
+}
+static const unsigned sizes[][2]={{854,480},{960,540},{1280,720}};
+static const unsigned bits[]={2000,3000,5000};
+// Stable case IDs: (resolution index * 3 + bitrate index) * 14 + profile.
+static unsigned case_id(unsigned i,unsigned k,unsigned p){return (i*3+k)*NPROFILES+p;}
+static int selected(unsigned i,unsigned p,int mode){
+    if(mode==4)return p==12; // isolated NEON experiments
+    if(mode>=1&&mode<=3&&i!=(unsigned)(mode-1))return 0;
+    return p!=12||mode==5; // retry quarantine can include NEON
+}
+static void stress(const char *root,const char *state_path,int mode){
+    unsigned char states[PV_JOURNAL_N]={0};unsigned restored=0,quarantine=0;
+    if(state_path){
+        if(pv_journal_load(state_path,states)<0){fprintf(out,"JOURNAL_READ_ERROR\n");failed++;return;}
+        for(unsigned id=0;id<PV_JOURNAL_N;id++){
+            if(states[id]=='B'){
+                if(pv_journal_write(state_path,id,'Q')<0){failed++;return;}
+                states[id]='Q';fprintf(out,"RECOVERY_QUARANTINE id=%u\n",id);
+            }
+            restored+=states[id]=='D';quarantine+=states[id]=='Q';
+        }
+        fprintf(out,"RESUME completed=%u quarantined=%u mode=%d\n",restored,quarantine,mode);fflush(out);
+    }
+    total=0;
+    for(unsigned i=0;i<3;i++)for(unsigned k=0;k<3;k++)for(unsigned p=0;p<NPROFILES;p++){
+        unsigned id=case_id(i,k,p);
+        if(!state_path||(selected(i,p,mode)&&(mode==5?states[id]=='Q':states[id]==0)))total++;
+    }
+    // 720p first, then 540p, then 480p. Prioritize essential rendering and paced profiles.
+    const unsigned order[]={0,8,4,13,9,10,11,2,3,5,6,1,7,12};
+    for(int i=2;i>=0&&!stopped();i--)for(unsigned k=0;k<3&&!stopped();k++){
+        unsigned w=sizes[i][0],h=sizes[i][1];char path[256];
+        snprintf(path,sizeof(path),"%s/stress-%ux%u-60-%u.pvf",root,w,h,bits[k]);
+        for(unsigned j=0;j<NPROFILES&&!stopped();j++){
+            unsigned p=order[j],id=case_id((unsigned)i,k,p);
+            if(state_path&&(!selected((unsigned)i,p,mode)||(mode==5?states[id]!='Q':states[id]!=0)))continue;
+            if(state_path&&pv_journal_write(state_path,id,'B')<0){fprintf(out,"JOURNAL_WRITE_ERROR id=%u\n",id);failed++;return;}
+            fprintf(out,"CASE_ID id=%u\n",id);fflush(out);
+#ifdef __vita__
+            __atomic_store_n(&watch_case,id,__ATOMIC_RELEASE);pulse();__atomic_store_n(&watch_active,1,__ATOMIC_RELEASE);
+#endif
+            int rc=run(path,w,h,60,240,bits[k],p);
+            // A completed case means that teardown also finished.
+            if(state_path&&pv_journal_write(state_path,id,rc==0?'D':rc==-20||cancelled?'S':'Q')<0){
+                fprintf(out,"JOURNAL_WRITE_ERROR id=%u\n",id);failed++;
+#ifdef __vita__
+                __atomic_store_n(&watch_active,0,__ATOMIC_RELEASE);
+#endif
+                return;
+            }
+            fprintf(out,"CASE_COMMIT id=%u rc=%d\n",id,rc);fflush(out);
+#ifdef __vita__
+            __atomic_store_n(&watch_active,0,__ATOMIC_RELEASE);
+#endif
+        }
+    }
+}
+#ifdef __vita__
+static int gpu_init(void){
+    checkpoint("gpu.sdl_init");SDL_SetMainReady();SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"1");
+    if(SDL_Init(SDL_INIT_VIDEO)<0)return -1;
+    checkpoint("gpu.window");win=SDL_CreateWindow("HEVC Lab 6.1",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,960,544,SDL_WINDOW_SHOWN);if(!win)return -1;
+    int driver=-1;for(int i=0;i<SDL_GetNumRenderDrivers();i++){SDL_RendererInfo x={0};if(SDL_GetRenderDriverInfo(i,&x)==0&&x.name&&!strcmp(x.name,"VITA gxm"))driver=i;}
+    if(driver<0)return -1;checkpoint("gpu.gxm_create");renderer=SDL_CreateRenderer(win,driver,SDL_RENDERER_ACCELERATED);if(!renderer)return -1;
+    SDL_RendererInfo x={0};int yuv=0;if(SDL_GetRendererInfo(renderer,&x)==0&&(x.flags&SDL_RENDERER_ACCELERATED))for(unsigned i=0;i<x.num_texture_formats;i++)if(x.texture_formats[i]==SDL_PIXELFORMAT_IYUV)yuv=1;
+    fprintf(out,"RENDERER name=%s native_iyuv=%d\n",x.name?x.name:"unknown",yuv);fflush(out);
+    if(!yuv){SDL_DestroyRenderer(renderer);renderer=NULL;return -1;}return 0;
+}
+#endif
+int main(int argc,char **argv){
+    av_log_set_level(AV_LOG_QUIET);cpu_flags=av_get_cpu_flags();
+#ifdef __vita__
+    (void)argc;(void)argv;out=fopen("ux0:data/VitaPlus-HEVC-Lab61.log","a");if(!out)return 1;
+    orig_gpu=scePowerGetGpuClockFrequency();
+    fprintf(out,"PVHEVC61 schema=1 cpu_mhz=%d gpu_mhz=%d bus_mhz=%d\n",scePowerGetArmClockFrequency(),orig_gpu,scePowerGetBusClockFrequency());fflush(out);
+    psvDebugScreenInit();psvDebugScreenPrintf("VitaPlus HEVC Lab 6.1\nX: Resume all (720p first)\nTriangle: 720p only\nSquare: 540p only\nRight: 480p only\nR: NEON A/B remaining\nL: Retry quarantined cases\nCircle: Exit\n");
+    int mode=0;
+    for(;;){SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);
+        if(p.buttons&SCE_CTRL_CIRCLE){fclose(out);return 0;}
+        if(p.buttons&SCE_CTRL_TRIANGLE){mode=3;break;}
+        if(p.buttons&SCE_CTRL_SQUARE){mode=2;break;}
+        if(p.buttons&SCE_CTRL_RIGHT){mode=1;break;}
+        if(p.buttons&SCE_CTRL_RTRIGGER){mode=4;break;}
+        if(p.buttons&SCE_CTRL_LTRIGGER){mode=5;break;}
+        if(p.buttons&SCE_CTRL_CROSS)break;
+        sceKernelDelayThread(20000);
+    }
+    fprintf(out,"CPU_FLAGS flags=%x neon=%d\n",av_get_cpu_flags(),!!(av_get_cpu_flags()&AV_CPU_FLAG_NEON));
+    checkpoint("core3.probe");int available=probe_fourth(out);
+    psvDebugScreenPrintf("CPU3: %s\n",available?"AVAILABLE":"UNAVAILABLE - 4-core cases skipped");
+    if(gpu_init()<0){fprintf(out,"GPU unavailable: %s\n",SDL_GetError());fflush(out);if(renderer)SDL_DestroyRenderer(renderer);if(win)SDL_DestroyWindow(win);SDL_Quit();renderer=NULL;win=NULL;psvDebugScreenInit();}
+    watchdog_start();
+    stress("app0:fixtures","ux0:data/VitaPlus-HEVC-Lab61.state",mode);
+    fprintf(out,"END cases=%u planned=%u failures=%u skipped=%u cancelled=%d\n",done,total,failed,skipped,stopped());fflush(out);
+    snprintf(current,sizeof(current),"COMPLETE %u / %u",done,total);snprintf(last,sizeof(last),"%u FAIL - %u SKIP",failed,skipped);
+    if(renderer)dashboard(renderer,done,total,current,last,"LOG SAVED - CIRCLE EXITS");else psvDebugScreenPrintf("\n%s\n%s\n",current,last);
+    fclose(out);if(!cancelled)while(!stopped())sceKernelDelayThread(20000);
+    pool_clear();if(renderer)SDL_DestroyRenderer(renderer);if(win)SDL_DestroyWindow(win);SDL_Quit();return failed?1:0;
+#else
+    if(argc!=2)return 2;out=stdout;stress(argv[1],NULL,0);
+    fprintf(out,"END cases=%u planned=%u failures=%u skipped=%u cancelled=0\n",done,total,failed,skipped);return failed?1:0;
+#endif
+}
