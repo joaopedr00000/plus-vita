@@ -2191,13 +2191,16 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
                 if(hevc_picture.pts<=0||hevc_meta[index].pts!=hevc_picture.pts){native_result=-1;produced=false;}
                 else{output_frame=hevc_meta[index].frame;output_generation=hevc_meta[index].generation;}
             }
-        }else
+        }else {
 #endif
-		native_result = plus_vita_video_decoder_decode(&probe->video_decoder,
-			probe->video_header, frame.include_header ? probe->video_header_size : 0,
-			frame.data, frame.size, plus_vita_video_present_back_buffer(&present),
-			PLUS_VITA_SCREEN_PITCH, PLUS_VITA_SCREEN_WIDTH, PLUS_VITA_SCREEN_HEIGHT,
-			&produced);
+			native_result = plus_vita_video_decoder_decode(&probe->video_decoder,
+				probe->video_header, frame.include_header ? probe->video_header_size : 0,
+				frame.data, frame.size, plus_vita_video_present_back_buffer(&present),
+				PLUS_VITA_SCREEN_PITCH, PLUS_VITA_SCREEN_WIDTH, PLUS_VITA_SCREEN_HEIGHT,
+				&produced);
+#if PLUS_VITA_HEVC_GXM
+        }
+#endif
 		free(frame.data);
 		prepare_sum += probe->video_decoder.last_prepare_us;
 		decode_sum += probe->video_decoder.last_decode_us;
