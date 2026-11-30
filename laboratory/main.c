@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include <stdint.h>
 #include <debugScreen.h>
 #include <psp2/ctrl.h>
 #include <psp2/audioout.h>
 #include <psp2/power.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
