@@ -245,17 +245,17 @@ if(PLUS_VITA_TEST_007_B8)
   set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B8")
 endif()
 if(PLUS_VITA_TEST_007_B9)
-  set(VITA_VERSION "00.43")
+  set(VITA_VERSION "00.44")
   if(PLUS_VITA_HEVC_REQUEST)
     set(VITA_APP_NAME "VitaPlus B9 HEVC")
     set(VITA_TITLEID "PVPS5H009")
-    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-hevc")
-    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 HEVC")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-hevc-auth2")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 HEVC A2")
   else()
     set(VITA_APP_NAME "VitaPlus B9 AVC")
     set(VITA_TITLEID "PVPS5A009")
-    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-avc")
-    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 AVC")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-avc-auth2")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 AVC A2")
   endif()
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
@@ -1000,7 +1000,10 @@ set(PV_AUTH_OLD [=[
 set(PV_AUTH_NEW [=[
 	char *k = gk_header_value(resp->headers, "x-gaikai-session");
 	if(c->pscloud) {
-		char *next = resp->status_code==200 ? vp_cloud_response_key(k,resp->data) : NULL;
+		char *final_key = vp_cloud_final_header(resp->headers, "x-gaikai-session");
+        char *next = resp->status_code==200 ? vp_cloud_response_key(final_key,resp->data) : NULL;
+        plus_vita_diagnostic_event("allocation.key_header",final_key?1:0);
+        free(final_key);
 		free(k);
 		if(next) { plus_vita_diagnostic_event("allocation.key_updated",1); free(c->config_key); c->config_key = next; }
         else plus_vita_diagnostic_event("allocation.key_updated",0);
@@ -1061,6 +1064,62 @@ if(PV_POS EQUAL -1)
   message(FATAL_ERROR "Pylux PS5 authorization readiness patch point missing")
 endif()
 string(REPLACE "${PV_AUTH_READY_OLD}" "${PV_AUTH_READY_NEW}" PLUS_VITA_GAIKAI_TEXT "${PLUS_VITA_GAIKAI_TEXT}")
+# PS5: retain the exact server-issued key from the successful final config
+# response, with the existing explicit configKey JSON taking precedence.
+set(PV_CONFIG_OLD [=[
+	req.method = "POST"; req.url = url; req.headers = hdrs; req.header_count = 3; req.body = body;
+	CCHttpResponse resp = { 0 };
+]=])
+set(PV_CONFIG_NEW [=[
+	req.method = "POST"; req.url = url; req.headers = hdrs; req.header_count = 3; req.body = body;
+    if(c->pscloud)req.capture_headers = true;
+	CCHttpResponse resp = { 0 };
+]=])
+string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_CONFIG_OLD}" PV_POS)
+if(PV_POS EQUAL -1)
+  message(FATAL_ERROR "PS5 config header capture patch point not found")
+endif()
+string(REPLACE "${PV_CONFIG_OLD}" "${PV_CONFIG_NEW}" PLUS_VITA_GAIKAI_TEXT "${PLUS_VITA_GAIKAI_TEXT}")
+set(PV_CONFIG_OLD [=[
+	if(j) { const char *ck = cc_json_str(j, "configKey"); if(*ck) { free(c->config_key); c->config_key = strdup(ck); } json_object_put(j); }
+	cc_http_response_fini(&resp);
+]=])
+set(PV_CONFIG_NEW [=[
+	if(j) { const char *ck = cc_json_str(j, "configKey"); if(*ck) { free(c->config_key); c->config_key = strdup(ck); } json_object_put(j); }
+    if(c->pscloud){
+        char *key=vp_cloud_final_header(resp.headers,"x-gaikai-session");
+        plus_vita_diagnostic_event("allocation.config_key_source",c->config_key&&*c->config_key?1:key?2:0);
+        if((!c->config_key||!*c->config_key)&&key){free(c->config_key);c->config_key=key;key=NULL;}
+        free(key);
+    }
+	cc_http_response_fini(&resp);
+]=])
+string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_CONFIG_OLD}" PV_POS)
+if(PV_POS EQUAL -1)
+  message(FATAL_ERROR "PS5 config key patch point not found")
+endif()
+string(REPLACE "${PV_CONFIG_OLD}" "${PV_CONFIG_NEW}" PLUS_VITA_GAIKAI_TEXT "${PLUS_VITA_GAIKAI_TEXT}")
+# Classify authorization rejection without retry or attempting to change
+# the account, entitlement, service eligibility or device identity.
+set(PV_DENIAL_OLD [=[
+		CHIAKI_LOGE(c->log, "[GAIKAI] step9 authorize http %ld", resp.status_code);
+		free(ev); cc_http_response_fini(&resp);
+		return CHIAKI_ERR_UNKNOWN;
+]=])
+set(PV_DENIAL_NEW [=[
+		CHIAKI_LOGE(c->log, "[GAIKAI] step9 authorize http %ld", resp.status_code);
+        if(c->pscloud&&(resp.status_code==401||resp.status_code==403)){
+            free(out->error_message);out->error_message=NULL;
+            free(ev);cc_http_response_fini(&resp);return CHIAKI_ERR_UNKNOWN;
+        }
+		free(ev); cc_http_response_fini(&resp);
+		return CHIAKI_ERR_UNKNOWN;
+]=])
+string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_DENIAL_OLD}" PV_POS)
+if(PV_POS EQUAL -1)
+  message(FATAL_ERROR "PS5 authorization denial patch point not found")
+endif()
+string(REPLACE "${PV_DENIAL_OLD}" "${PV_DENIAL_NEW}" PLUS_VITA_GAIKAI_TEXT "${PLUS_VITA_GAIKAI_TEXT}")
 file(WRITE "${PLUS_VITA_GAIKAI_SOURCE}" "${PLUS_VITA_GAIKAI_TEXT}")
 
 # Preserve a release and a new touch in one update when a contact slot is
