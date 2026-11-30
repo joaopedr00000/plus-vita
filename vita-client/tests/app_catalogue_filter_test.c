@@ -36,6 +36,9 @@ int main(void){
  send(app,PLUS_VITA_EVENT_PLATFORM_FILTER);tap(app,PLUS_VITA_ACTION_FILTER_PS5);v=plus_vita_app_view(app);
  assert(v.list_total==1 && v.platform_filter==3 && !strcmp(v.detail->name,"Gamma"));
  PlusVitaAppEffect play=send(app,PLUS_VITA_EVENT_ACTIVATE);
+ assert(play.kind==PLUS_VITA_EFFECT_NONE);
+ v=plus_vita_app_view(app);assert(v.screen==PLUS_VITA_APP_DETAILS&&strstr(v.body,"EXPERIMENTAL PS5"));
+ play=send(app,PLUS_VITA_EVENT_ACTIVATE);
  assert(play.kind==PLUS_VITA_EFFECT_PLAY && !strcmp(play.game.id,"SYNTHETIC5") && !strcmp(play.game.ps5_stream_id,"synthetic-stream"));
  plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_PLAY_ENDED,.operation=play.operation,.status=PLUS_VITA_RESULT_OK});
  v=plus_vita_app_view(app);assert(v.platform_filter==3 && v.list_total==1);
