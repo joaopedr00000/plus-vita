@@ -34,6 +34,11 @@ static inline bool pv_ps5_catalog_candidate(const char *service,const char *plat
     return pv_cloud_enum_equal(service,"pscloud")&&pv_cloud_enum_equal(platform,"ps5")&&
         (pv_cloud_enum_equal(category,"owned")||pv_cloud_enum_equal(category,"streamable"));
 }
+/* Browse entries do not imply ownership or a usable session identifier. */
+static inline bool pv_ps5_catalog_visible(const char *service,const char *platform,const char *category){
+    return pv_ps5_catalog_candidate(service,platform,category)||
+        (pv_cloud_enum_equal(service,"pscloud")&&pv_cloud_enum_equal(platform,"ps5")&&pv_cloud_enum_equal(category,"purchaseable"));
+}
 static inline bool pv_ps5_catalog_launchable(const char *service,const char *platform,const char *category,const char *stream){
     return pv_ps5_catalog_candidate(service,platform,category)&&plus_vita_cloud_identifier_valid(stream);
 }
