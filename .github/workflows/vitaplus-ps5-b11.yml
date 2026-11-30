@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 concurrency:
   group: vitaplus-b11-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,8 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -Ivita-client/src/platform vita-client/tests/video_reorder_test.c vita-client/src/platform/video_reorder.c -o /tmp/pv-reorder
           /tmp/pv-reorder
           for t in app-workflow app-controls app-recovery app-catalogue h264-config audio-queue deferred-log; do sh "tools/test-$t.sh"; done
+          cc -std=c11 -O1 -Wall -Wextra -Werror -DPLUS_VITA_ADAPTIVE_STREAM=1 -DPLUS_VITA_PS5_EXPERIMENTAL=1 -DPLUS_VITA_LAN_LOGIN=1 -Ivita-client/src/app $(pkg-config --cflags json-c) vita-client/src/app/app.c vita-client/src/platform/control_layout.c vita-client/src/app/utf8.c vita-client/src/platform/credential.c vita-client/tests/test_ps5_discovery.c $(pkg-config --libs json-c) -o /tmp/ps5-discovery
+          /tmp/ps5-discovery
   vita:
     needs: host
     runs-on: ubuntu-latest
