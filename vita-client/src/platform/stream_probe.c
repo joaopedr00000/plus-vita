@@ -4,6 +4,7 @@
 #include "stream_info.h"
 #include "h264_config.h"
 #include "video_decoder_vita.h"
+#include "hevc_annexb.h"
 #include "video_present_vita.h"
 #include "audio_playback_vita.h"
 #include "audio_repair.h"
@@ -167,6 +168,7 @@ typedef struct plus_vita_stream_probe_t
 	ChiakiBitstream bitstream;
 	bool bitstream_ready;
 	ChiakiCodec video_codec;
+	bool hevc_started;
 	uint8_t video_header[PLUS_VITA_STREAM_VIDEO_HEADER_MAX];
 	size_t video_header_size;
 	uint8_t original_video_header[PLUS_VITA_STREAM_VIDEO_HEADER_MAX];
@@ -555,7 +557,7 @@ static ChiakiErrorCode probe_video_packet(PlusVitaStreamProbe *probe,
 	 * the selected candidate's SPS/PPS. */
 	if(index != probe->selected_profile_index)
 	{
-		if(!probe->capture_only && probe->reference_guard.started)
+		if(!probe->capture_only && (probe->reference_guard.started || probe->hevc_started))
 		{
 			probe->profile_switch_packets++;
             if(!probe->video_decoded_frame)return CHIAKI_ERR_INVALID_DATA;
@@ -800,7 +802,29 @@ static ChiakiErrorCode probe_video_submit(PlusVitaStreamProbe *probe,
 	}
 #endif
 	bool guarded_idr = false;
-	if(!probe->capture_only)
+	if(!probe->capture_only && probe->video_codec==CHIAKI_CODEC_H265)
+	{
+		PvHevcNal info;
+		if(!pv_hevc_annexb(frame,frame_size,&info)||!info.vcl){free(frame);return CHIAKI_ERR_INVALID_DATA;}
+		if(!probe->hevc_started&&!info.idr){free(frame);probe_video_assembly_reset(assembly);return CHIAKI_ERR_SUCCESS;}
+		if(probe->hevc_started&&!probe->awaiting_recovery_idr&&
+			(!probe->video_frame_completed_valid||!probe_wire_next(probe->video_frame_completed,assembly->frame_index))){
+			ChiakiErrorCode request=probe_begin_video_recovery(probe,
+				(ChiakiSeqNum16)(probe->video_frame_completed+1),(ChiakiSeqNum16)(assembly->frame_index-1));
+			if(request!=CHIAKI_ERR_SUCCESS){free(frame);return request;}
+		}
+		if(probe->awaiting_recovery_idr&&!info.idr){free(frame);return probe_drop_recovery_frame(probe,assembly);}
+		guarded_idr=info.idr;
+		if(info.idr){
+			probe->hevc_started=true;
+			if(probe->awaiting_recovery_idr){
+				probe->awaiting_recovery_idr=false;probe->recovery_resumes++;
+				probe->recovery_resumed_ms=sceKernelGetProcessTimeWide()/1000u;
+				probe->recovery_output_pending=true;
+			}
+		}
+	}
+	else if(!probe->capture_only)
 	{
 		if(!probe->reference_guard.started && !probe_has_nal(frame, frame_size, 5))
 		{
@@ -872,7 +896,10 @@ static ChiakiErrorCode probe_video_submit(PlusVitaStreamProbe *probe,
 		probe_capture_frame(probe, frame, frame_size, assembly->frame_index);
 	ChiakiBitstreamSlice slice = { 0 };
 	bool parsed;
-	if(probe->ps3_live)
+	if(probe->video_codec==CHIAKI_CODEC_H265){
+		slice.slice_type=guarded_idr?CHIAKI_BITSTREAM_SLICE_I:CHIAKI_BITSTREAM_SLICE_P;parsed=true;
+	}
+	else if(probe->ps3_live)
 	{
 		/* The audited guard has already classified all VCL NALs in this AU. */
 		slice.slice_type = guarded_idr ? CHIAKI_BITSTREAM_SLICE_I : CHIAKI_BITSTREAM_SLICE_P;
@@ -1266,7 +1293,9 @@ static void probe_handle_streaminfo(PlusVitaStreamProbe *probe, uint8_t *buf,
 	size_t buf_size)
 {
 	PlusVitaStreamInfo context;
-	if(!plus_vita_stream_info_decode(buf, buf_size, probe->log, &context))
+	const bool allow_hevc=PLUS_VITA_HEVC && !probe->capture_only && probe->provision &&
+		!strcmp(probe->provision->platform,"ps5");
+	if(!plus_vita_stream_info_decode_ex(buf,buf_size,probe->log,&context,allow_hevc))
 	{
 		if(context.disconnected)
 			probe_log_disconnect(probe, buf, buf_size);
@@ -1288,32 +1317,15 @@ static void probe_handle_streaminfo(PlusVitaStreamProbe *probe, uint8_t *buf,
 		probe_startup_failed(probe, PLUS_VITA_STREAM_STARTUP_AUDIO_INIT_FAILED);
 		return;
 	}
-	probe->video_codec = CHIAKI_CODEC_H264;
-	chiaki_bitstream_init(&probe->bitstream, probe->log, probe->video_codec);
-	probe->bitstream_ready = chiaki_bitstream_header(&probe->bitstream,
-		context.video_header, (unsigned int)context.video_header_size);
-	if(!probe->bitstream_ready)
-	{
-		probe->video_codec = CHIAKI_CODEC_H265;
-		chiaki_bitstream_init(&probe->bitstream, probe->log,
-			probe->video_codec);
-		probe->bitstream_ready = chiaki_bitstream_header(&probe->bitstream,
-			context.video_header, (unsigned int)context.video_header_size);
+	probe->video_codec=context.hevc?CHIAKI_CODEC_H265:CHIAKI_CODEC_H264;
+	if(context.hevc){
+		probe->bitstream_ready=allow_hevc&&pv_hevc_header(context.video_header,context.video_header_size);
+	}else{
+		chiaki_bitstream_init(&probe->bitstream,probe->log,probe->video_codec);
+		probe->bitstream_ready=chiaki_bitstream_header(&probe->bitstream,context.video_header,(unsigned int)context.video_header_size);
 	}
-	if(!probe->bitstream_ready)
-	{
-		CHIAKI_LOGE(probe->log,
-			"Stream probe could not parse the first video profile header");
-		probe_startup_failed(probe, PLUS_VITA_STREAM_STARTUP_VIDEO_HEADER_INVALID);
-		return;
-	}
-	if(probe->video_codec != CHIAKI_CODEC_H264
-		|| context.video_header_size > sizeof(probe->video_header))
-	{
-		CHIAKI_LOGE(probe->log,
-			"Stream probe Vita hardware decode requires H.264");
-		probe_startup_failed(probe, PLUS_VITA_STREAM_STARTUP_VIDEO_HEADER_INVALID);
-		return;
+	if(!probe->bitstream_ready||context.video_header_size>sizeof(probe->video_header)){
+		probe_startup_failed(probe,PLUS_VITA_STREAM_STARTUP_VIDEO_HEADER_INVALID);return;
 	}
 	memcpy(probe->video_header, context.video_header,
 		context.video_header_size);
@@ -1334,6 +1346,14 @@ static void probe_handle_streaminfo(PlusVitaStreamProbe *probe, uint8_t *buf,
 		"Stream probe capture-only profile[%u]=%ux%u",
 		probe->selected_profile_index, probe->video_width,
 		probe->video_height);
+	if(context.hevc){
+		plus_vita_diagnostic_stream_startup(PLUS_VITA_STREAM_STARTUP_DECODER);
+		if(plus_vita_video_decoder_init_hevc(&probe->video_decoder,probe->log,probe->video_width,probe->video_height)<0){
+			probe_startup_failed(probe,PLUS_VITA_STREAM_STARTUP_DECODER_INIT_FAILED);return;
+		}
+		probe->video_decoder_ready=true;
+		CHIAKI_LOGI(probe->log,"Experimental PS5 HEVC software decoder selected");
+	}else{
 	PlusVitaH264Config h264 = { 0 };
 	if(!plus_vita_h264_config(probe->video_header,
 		probe->video_header_size, &h264)
@@ -1395,6 +1415,7 @@ static void probe_handle_streaminfo(PlusVitaStreamProbe *probe, uint8_t *buf,
 		CHIAKI_LOGI(probe->log,
 			"Stream probe hardware cap is below SPS buffering: declared_refs=%u declared_buffered=%u hardware_slots=%u",
 			h264.max_ref_frames, h264.max_buffered_frames, decoder_slots);
+	}
 	CHIAKI_LOGI(probe->log,
 		"Stream probe STREAMINFO validated: audio=%lu profiles=%u video_header=%lu codec=%d dimensions=%ux%u",
 		(unsigned long)sizeof(context.audio_header), context.profile_count,
