@@ -1004,6 +1004,9 @@ static void filter_dialog(PlusVitaApp *app){
 #endif
 
 /* Technical codes and protocol stage names remain recognizable in issue reports. */
+ #ifndef PLUS_VITA_HEVC_REQUEST
+#define PLUS_VITA_HEVC_REQUEST 0
+#endif
 static void stream_diagnostic_text(PlusVitaApp *app,PlusVitaStreamDiagnostic d)
 {
 	app->stream_diag_text[0]=0;
@@ -1028,8 +1031,9 @@ static void stream_diagnostic_text(PlusVitaApp *app,PlusVitaStreamDiagnostic d)
 	if(app->catalogue_count&&app->matches_count)ps5=app->catalogue[app->matches[app->catalogue_selection]].ps5_stream_id[0]!=0;
 #endif
 	snprintf(app->stream_diag_text,sizeof(app->stream_diag_text),
-		"Phase: %s | HTTP: %s | Service: %s | E%s\nRequested: %s / H.264",
-		stage,http,reasons[d.reason<=21?d.reason:0],native,d.client_mode==2?"Portal (PS5)":d.client_mode==1?"PC (PS5)":ps5?"PS5 mode unconfirmed":"PC");
+		"Phase: %s | HTTP: %s | Service: %s | E%s\nRequested: %s / %s",
+		stage,http,reasons[d.reason<=21?d.reason:0],native,d.client_mode==2?"Portal (PS5)":d.client_mode==1?"PC (PS5)":ps5?"PS5 mode unconfirmed":"PC",
+		(ps5 || d.client_mode==1 || d.client_mode==2) && PLUS_VITA_HEVC_REQUEST ? "HEVC" : "H.264");
 }
 
 static void attach_stream_diagnostic(PlusVitaApp *app)
