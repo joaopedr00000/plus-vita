@@ -2,6 +2,7 @@
 #include "stream_info.h"
 #include "diagnostic_log.h"
 #include "h264_config.h"
+#include "hevc_annexb.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@ typedef struct {
 	ChiakiLog *log;
 	bool invalid_profile;
 	bool invalid_720p_header;
+	bool allow_hevc;
 } StreamProfiles;
 
 static bool decode_resolution(pb_istream_t *stream, const pb_field_t *field, void **arg)
@@ -29,7 +31,8 @@ static bool decode_resolution(pb_istream_t *stream, const pb_field_t *field, voi
 		return false;
 
 	PlusVitaH264Config h264 = {0};
-	bool h264_valid = plus_vita_h264_config(bytes, header.size, &h264);
+	bool hevc_valid = profiles->allow_hevc && pv_hevc_header(bytes,header.size);
+	bool h264_valid = !hevc_valid && plus_vita_h264_config(bytes, header.size, &h264);
 	if(h264_valid)
 		CHIAKI_LOGI(profiles->log,
 			"Stream probe profile[%u]: %ux%u header=%lu H264 profile=%u level=%u coded=%ux%u refs=%u buffered=%u restriction=%d",
@@ -45,8 +48,9 @@ static bool decode_resolution(pb_istream_t *stream, const pb_field_t *field, voi
 	{
 		if(!h264_valid)
 			profiles->invalid_720p_header = true;
-		else if(!info->video_header_size)
+		else if(!info->video_header_size || info->hevc)
 		{
+			info->hevc=false;
 			info->selected_profile_index = info->profile_count;
 			info->video_header_size = header.size;
 			info->video_width = resolution.width;
@@ -54,18 +58,28 @@ static bool decode_resolution(pb_istream_t *stream, const pb_field_t *field, voi
 			memcpy(info->video_header, bytes, header.size);
 		}
 	}
+	if(hevc_valid && resolution.width>=256 && resolution.height>=144 &&
+		resolution.width<=1280 && resolution.height<=720 &&
+		(!info->video_header_size || (info->hevc && resolution.width*resolution.height<info->video_width*info->video_height))){
+		info->hevc=true;info->selected_profile_index=info->profile_count;
+		info->video_header_size=header.size;info->video_width=resolution.width;
+		info->video_height=resolution.height;memcpy(info->video_header,bytes,header.size);
+	}
 	info->profile_count++;
 	if(!resolution.width || !resolution.height || !header.size)
 		profiles->invalid_profile = true;
 	return true;
 }
 
-bool plus_vita_stream_info_decode(const uint8_t *buf, size_t size, ChiakiLog *log,
-	PlusVitaStreamInfo *info)
+bool plus_vita_stream_info_decode(const uint8_t *buf,size_t size,ChiakiLog *log,PlusVitaStreamInfo *info){
+	return plus_vita_stream_info_decode_ex(buf,size,log,info,false);
+}
+bool plus_vita_stream_info_decode_ex(const uint8_t *buf, size_t size, ChiakiLog *log,
+	PlusVitaStreamInfo *info,bool allow_hevc)
 {
 	*info = (PlusVitaStreamInfo){0};
 	ChiakiPBDecodeBuf audio = { .max_size = sizeof(info->audio_header), .buf = info->audio_header };
-	StreamProfiles profiles = { .info = info, .log = log };
+	StreamProfiles profiles = { .info = info, .log = log, .allow_hevc=allow_hevc };
 	tkproto_TakionMessage msg = {0};
 	msg.stream_info_payload.audio_header.arg = &audio;
 	msg.stream_info_payload.audio_header.funcs.decode = chiaki_pb_decode_buf;
@@ -94,7 +108,7 @@ bool plus_vita_stream_info_decode(const uint8_t *buf, size_t size, ChiakiLog *lo
 	}
 	if(!info->video_header_size)
 	{
-		CHIAKI_LOGE(log, "Stream probe found no compatible 720p H.264 profile");
+		CHIAKI_LOGE(log, "Stream probe found no compatible video profile");
 		plus_vita_diagnostic_stream_startup(profiles.invalid_720p_header
 			? PLUS_VITA_STREAM_STARTUP_VIDEO_HEADER_INVALID : PLUS_VITA_STREAM_STARTUP_PROFILE_UNAVAILABLE);
 		return false;
