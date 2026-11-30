@@ -411,7 +411,7 @@ static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCover
 		text(d,g->name,670,117,TEXT_TITLE,270,57,true,MENU_WHITE);
 		outline(d,672,177,57,25,7,readable(d,MENU_ACCENT),RGB(24,24,26),RGB(15,15,17));
 		text(d,g->ps2_classic?"PS2":g->platform[0]?g->platform:localized(d,"Not specified"),681,179,TEXT_HINT,46,23,false,readable(d,MENU_ACCENT));
-		if(ps5)text(d,localized(d,"PS5 streaming is not available yet. Support is planned."),672,207,TEXT_MICRO,264,56,true,readable(d,MENU_ACCENT));
+		if(ps5)text(d,localized(d,g->launch_id_valid?"PS5 experimental - select to test.":"PS5 experimental - browse only."),672,207,TEXT_MICRO,264,56,true,readable(d,MENU_ACCENT));
 		else text(d,localized(d,"Cloud streaming"),672,210,TEXT_BODY,264,46,true,MENU_BODY);
 		rectangle(d,672,270,264,1,RGB(108,108,110));
 		text(d,localized(d,"Status:"),678,279,TEXT_HINT,105,23,false,MENU_MUTED);
@@ -423,7 +423,7 @@ static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCover
 		if(g->in_library)text(d,localized(d,"In your library - access checked at launch"),678,350,TEXT_MICRO,258,34,true,readable(d,MENU_ACCENT));
 	}else{
 		text(d,localized(d,v->title?v->title:"No cloud games found."),24,145,TEXT_BODY,350,100,true,MENU_BODY);
-		if(ps5)text(d,localized(d,"PS5 streaming is not available yet. Support is planned."),418,150,TEXT_BODY,510,100,true,readable(d,MENU_ACCENT));
+		if(ps5)text(d,localized(d,"No PS5 titles returned for this account or catalogue request."),418,150,TEXT_BODY,510,100,true,readable(d,MENU_ACCENT));
 	}
 	for(size_t j=0;j<v->action_count;j++)library_button(d,v,covers,j);
 	footer(d,v);
