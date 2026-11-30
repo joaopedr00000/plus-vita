@@ -9,8 +9,19 @@ version=8.23.0
 sha=8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fL --retry 3 --proto '=https' "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-$version.tar.xz" -o "$tmp/curl.tar.xz"
-printf '%s  %s\n' "$sha" "$tmp/curl.tar.xz" | sha256sum -c -
+# Official release endpoints contain the same pinned archive. A CDN error
+# (including HTTP 618) must not force an unverified source or TLS downgrade.
+verified=0
+for url in "https://curl.se/download/curl-$version.tar.xz" "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-$version.tar.xz"; do
+  rm -f "$tmp/curl.tar.xz"
+  if curl -fL --retry 2 --retry-all-errors --connect-timeout 15 --max-time 120 --proto '=https' --proto-redir '=https' "$url" -o "$tmp/curl.tar.xz" &&
+     printf '%s  %s\n' "$sha" "$tmp/curl.tar.xz" | sha256sum -c -; then
+    verified=1
+    break
+  fi
+  echo "Pinned curl archive unavailable or invalid from $url" >&2
+done
+test "$verified" = 1 || { echo "No verified curl archive available" >&2; exit 1; }
 tar -xJf "$tmp/curl.tar.xz" -C "$tmp"
 cmake -S "$tmp/curl-$version" -B "$tmp/build" \
   -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
