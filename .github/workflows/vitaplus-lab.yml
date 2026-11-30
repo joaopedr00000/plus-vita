@@ -1,0 +1,84 @@
+name: VitaPlus offline laboratory
+on:
+  push:
+    branches: ['lab/offline-performance']
+    paths: ['laboratory/**', '.github/workflows/vitaplus-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmbedtls-dev libjson-c-dev libfreetype6-dev libpng-dev zlib1g-dev
+      - name: Exercise production logic without PSN
+        run: |
+          set -o pipefail
+          sh laboratory/host_tests.sh | tee lab-host.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Lab-host-results
+          path: lab-host.log
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python3 laboratory/generate_fixtures.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lab-fixtures
+          path: laboratory/fixtures/
+          if-no-files-found: error
+  vita:
+    needs: fixtures
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: O2
+            flags: '-O2'
+          - variant: O3
+            flags: '-O3'
+          - variant: Os
+            flags: '-Os'
+          - variant: O2-LTO
+            flags: '-O2 -flto'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lab-fixtures
+          path: laboratory/fixtures
+      - name: Configure and build isolated VPK
+        env:
+          LAB_OPT: ${{ matrix.flags }}
+          LAB_VARIANT: ${{ matrix.variant }}
+        run: |
+          cmake -S laboratory -B build/lab -DLAB_OPT="$LAB_OPT" -DLAB_VARIANT="$LAB_VARIANT"
+          cmake --build build/lab --parallel
+          test -s build/lab/VitaPlus-Lab.vpk
+          cd build/lab
+          sha256sum VitaPlus-Lab.vpk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lab-${{ matrix.variant }}
+          path: |
+            build/lab/VitaPlus-Lab.vpk
+            build/lab/SHA256SUMS.txt
+          if-no-files-found: error
