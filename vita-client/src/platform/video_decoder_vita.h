@@ -16,6 +16,7 @@
 typedef struct plus_vita_video_decoder_t
 {
 	ChiakiLog *log;
+	void *software_hevc;
 	SceAvcdecCtrl decoder;
 	SceUID decoder_block;
 	uint32_t width;
@@ -37,6 +38,8 @@ typedef struct plus_vita_video_decoder_t
 int plus_vita_video_decoder_init(PlusVitaVideoDecoder *decoder,
 	ChiakiLog *log, uint32_t width, uint32_t height,
 	uint32_t reference_frames);
+int plus_vita_video_decoder_init_hevc(PlusVitaVideoDecoder *decoder, ChiakiLog *log,
+	uint32_t width, uint32_t height);
 /* output is borrowed, physically contiguous RGBA memory of at least
  * output_pitch * output_height * 4 bytes; it must not be active scanout.
  * The caller keeps it alive until the synchronous decode returns. */
