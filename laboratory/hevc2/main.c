@@ -28,6 +28,21 @@ static FILE *out;
 static SDL_Window *win;
 static SDL_Renderer *renderer;
 static int native_yuv;
+static unsigned gpu_case;
+static void checkpoint(const char *stage){
+    fprintf(out,"STAGE %s\n",stage);fflush(out);
+}
+static void gpu_progress(void){
+    if(!renderer)return;
+    SDL_Event event;while(SDL_PollEvent(&event)){}
+    SDL_SetRenderDrawColor(renderer,12,30,60,255);
+    SDL_RenderClear(renderer);
+    SDL_Rect track={80,240,800,48},bar={80,240,(int)(800u*gpu_case/72u),48};
+    SDL_SetRenderDrawColor(renderer,45,65,90,255);SDL_RenderFillRect(renderer,&track);
+    SDL_SetRenderDrawColor(renderer,45,210,155,255);SDL_RenderFillRect(renderer,&bar);
+    SDL_RenderPresent(renderer);
+    SDL_SetRenderDrawColor(renderer,0,0,0,255);
+}
 #endif
 static int stopped(void){
 #ifdef __vita__
@@ -109,15 +124,18 @@ static int output_frame(Case *s){
     s->convert+=tick()-t;
 #ifdef __vita__
     if(!renderer)return 0;
+    if(s->decoded==1)checkpoint("case.first_upload");
     SDL_Texture *tex=s->tex[(s->decoded-1)%2];
     t=tick();
     int rc=s->mode==YUV_GPU?SDL_UpdateYUVTexture(tex,NULL,f->data[0],f->linesize[0],f->data[1],f->linesize[1],f->data[2],f->linesize[2]):
         SDL_UpdateTexture(tex,NULL,s->rgba,ow*4);
     s->upload+=tick()-t;if(rc<0)return -22;
+    if(s->decoded==1)checkpoint("case.first_present");
     t=tick();
     if(SDL_RenderClear(renderer)<0||SDL_RenderCopy(renderer,tex,NULL,NULL)<0)return -23;
     SDL_RenderPresent(renderer);
     s->present+=tick()-t;s->shown++;
+    if(s->shown==1)checkpoint("case.first_present_ok");
 #endif
     return 0;
 }
@@ -136,7 +154,15 @@ static int run(const char *path,unsigned w,unsigned h,unsigned fps,unsigned thre
     Case s={.w=w,.h=h,.mode=mode};unsigned n=0,fw=0,fh=0;
     FILE *f=fopen(path,"rb");int rc=-1;uint64_t elapsed=0,start=0;
     if(!f||read32(f,&n)||read32(f,&fw)||read32(f,&fh)||fw!=w||fh!=h||n!=fps||n>60)goto done;
+#ifdef __vita__
+    fprintf(out,"BEGIN w=%u h=%u fps=%u threads=%u frame=%d mode=%s\n",w,h,fps,threads,frame_thread,names[mode]);fflush(out);
+    if(renderer){gpu_case++;gpu_progress();}
+    else psvDebugScreenPrintf("%ux%u %uHz t%u %s %s\n",w,h,fps,threads,frame_thread?"frame":"slice",names[mode]);
+#endif
     rc=init_case(&s,threads,frame_thread);if(rc<0)goto done;
+#ifdef __vita__
+    checkpoint("case.decoder_ready");
+#endif
     start=tick();
     for(unsigned i=0;i<n;i++){
         if(stopped()||tick()-start>45000000u){rc=-2;goto finish;}
@@ -162,51 +188,81 @@ done:
         w,h,fps,threads,frame_thread?"frame":"slice",s.active_threads,names[mode],s.submitted,s.decoded,s.shown,rc,
         (unsigned long long)s.decode,(unsigned long long)s.convert,(unsigned long long)s.upload,(unsigned long long)s.present,
         (unsigned long long)s.io,(unsigned long long)elapsed,(unsigned long long)s.checksum);
-    fflush(out);close_case(&s);if(f)fclose(f);return rc;
+    fflush(out);
+#ifdef __vita__
+    if(!renderer)psvDebugScreenPrintf("  result %u/%u rc=%d\n",s.decoded,n,rc);
+#endif
+    close_case(&s);if(f)fclose(f);return rc;
 }
-static int matrix(const char *root,int host){
+// phase 0: CPU-only (96 cases); phase 1: GPU (72 cases).
+static int matrix(const char *root,int phase){
     const unsigned sizes[][2]={{256,144},{426,240},{640,360},{854,480},{960,540},{1280,720}};
     unsigned count=0,fail=0,skip=0;
     for(unsigned i=0;i<6&&!stopped();i++)for(unsigned fps=30;fps<=60&&!stopped();fps+=30){
         unsigned w=sizes[i][0],h=sizes[i][1];char path[256];
         snprintf(path,sizeof(path),"%s/hevc-%ux%u-%u.pvf",root,w,h,fps);
-        for(unsigned th=1;th<=3&&!stopped();th++)for(unsigned mode=0;mode<(host?2:MODES)&&!stopped();mode++){
+        for(unsigned th=1;th<=3&&!stopped();th++)for(unsigned mode=phase?RGB_GPU:DECODE;mode<(phase?MODES:RGB_GPU)&&!stopped();mode++){
             int rc=run(path,w,h,fps,th,0,mode);count++;if(rc==-20)skip++;else if(rc<0)fail++;
         }
-        for(unsigned th=2;th<=3&&!stopped();th++){
+        for(unsigned th=2;!phase&&th<=3&&!stopped();th++){
             int rc=run(path,w,h,fps,th,1,DECODE);count++;if(rc<0)fail++;
         }
     }
-    fprintf(out,"END cases=%u failures=%u skipped=%u cancelled=%d\n",count,fail,skip,stopped());fflush(out);return fail?1:0;
+    fprintf(out,"END cases=%u failures=%u skipped=%u cancelled=%d phase=%s\n",count,fail,skip,stopped(),phase?"GPU":"CPU");fflush(out);return fail?1:0;
 }
 int main(int argc,char **argv){
     av_log_set_level(AV_LOG_QUIET);
 #ifdef __vita__
-    (void)argc;(void)argv;psvDebugScreenInit();
-    psvDebugScreenPrintf("VitaPlus HEVC Lab 2\nOffline PS5 codec benchmark\nCROSS start / CIRCLE cancel\n");
-    for(;;){SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);if(p.buttons&SCE_CTRL_CIRCLE)return 0;if(p.buttons&SCE_CTRL_CROSS)break;sceKernelDelayThread(20000);}
-    out=fopen("ux0:data/VitaPlus-HEVC-Lab2.log","w");if(!out){psvDebugScreenPrintf("Cannot open log\n");return 1;}
-    fprintf(out,"PVHEVC2 schema=2 cpu_mhz=%d gpu_mhz=%d bus_mhz=%d\n",scePowerGetArmClockFrequency(),scePowerGetGpuClockFrequency(),scePowerGetBusClockFrequency());
+    (void)argc;(void)argv;
+    out=fopen("ux0:data/VitaPlus-HEVC-Lab2.log","w");if(!out){psvDebugScreenInit();psvDebugScreenPrintf("Cannot open log\n");return 1;}
+    fprintf(out,"PVHEVC2 schema=3 build=lab2-r2 cpu_mhz=%d gpu_mhz=%d bus_mhz=%d\n",scePowerGetArmClockFrequency(),scePowerGetGpuClockFrequency(),scePowerGetBusClockFrequency());fflush(out);
+    checkpoint("startup.debug_init");psvDebugScreenInit();checkpoint("startup.menu");
+    psvDebugScreenPrintf("VitaPlus HEVC Lab 2 R2\nX: CPU tests then GPU option\nTRIANGLE: GPU tests only\nCIRCLE: exit\n");
+    int gpu_only=0;
+    for(;;){SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);if(p.buttons&SCE_CTRL_CIRCLE){fclose(out);return 0;}if(p.buttons&SCE_CTRL_TRIANGLE){gpu_only=1;break;}if(p.buttons&SCE_CTRL_CROSS)break;sceKernelDelayThread(20000);}
+    int rc=0;
+    if(!gpu_only){
+        checkpoint("cpu.begin");rc=matrix("app0:fixtures",0);checkpoint("cpu.end");
+        if(stopped()){fclose(out);return rc;}
+        psvDebugScreenPrintf("\nCPU complete. X starts GPU tests.\nCIRCLE saves log and exits.\n");
+        // Require a new press so the startup button cannot skip the GPU confirmation.
+        for(;;){SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);if(!(p.buttons&SCE_CTRL_CROSS))break;sceKernelDelayThread(20000);}
+        for(;;){SceCtrlData p={0};sceCtrlPeekBufferPositive(0,&p,1);if(p.buttons&SCE_CTRL_CIRCLE){checkpoint("gpu.not_requested");fclose(out);return rc;}if(p.buttons&SCE_CTRL_CROSS)break;sceKernelDelayThread(20000);}
+    }
+    checkpoint("gpu.sdl_init");
     SDL_SetMainReady();SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"1");
     if(SDL_Init(SDL_INIT_VIDEO)==0){
-        win=SDL_CreateWindow("HEVC Lab 2",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,960,544,0);
-        if(win)renderer=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED);
+        checkpoint("gpu.sdl_init_ok");
+        checkpoint("gpu.window");win=SDL_CreateWindow("HEVC Lab 2",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,960,544,SDL_WINDOW_SHOWN);
+        if(win){
+            checkpoint("gpu.window_ok");
+            int driver=-1;
+            for(int i=0;i<SDL_GetNumRenderDrivers();i++){
+                SDL_RendererInfo info={0};
+                if(SDL_GetRenderDriverInfo(i,&info)==0){
+                    fprintf(out,"DRIVER %d name=%s flags=%u\n",i,info.name?info.name:"unknown",info.flags);fflush(out);
+                    if(info.name&&!strcmp(info.name,"VITA gxm"))driver=i;
+                }
+            }
+            if(driver>=0){checkpoint("gpu.gxm_create");renderer=SDL_CreateRenderer(win,driver,SDL_RENDERER_ACCELERATED);}
+            else checkpoint("gpu.gxm_missing");
+        }
         if(renderer){
             SDL_RendererInfo info={0};
             if(SDL_GetRendererInfo(renderer,&info)==0&&(info.flags&SDL_RENDERER_ACCELERATED)){
                 for(unsigned i=0;i<info.num_texture_formats;i++)if(info.texture_formats[i]==SDL_PIXELFORMAT_IYUV)native_yuv=1;
-                fprintf(out,"RENDERER name=%s flags=%u native_iyuv=%d\n",info.name?info.name:"unknown",info.flags,native_yuv);
-                SDL_SetRenderDrawColor(renderer,0,0,0,255);
+                fprintf(out,"RENDERER name=%s flags=%u native_iyuv=%d\n",info.name?info.name:"unknown",info.flags,native_yuv);fflush(out);
+                checkpoint("gpu.first_progress");gpu_progress();checkpoint("gpu.first_progress_ok");
             }else{SDL_DestroyRenderer(renderer);renderer=NULL;}
         }
     }
-    if(!renderer)fprintf(out,"RENDERER unavailable: GPU tests skipped; cpu_full conversion only\n");
-    fflush(out);
-    int rc=matrix("app0:fixtures",0);
-    fclose(out);if(renderer)SDL_DestroyRenderer(renderer);if(win)SDL_DestroyWindow(win);SDL_Quit();
-    psvDebugScreenInit();psvDebugScreenPrintf("HEVC Lab 2 complete rc=%d\nux0:data/VitaPlus-HEVC-Lab2.log\nCIRCLE exits\n",rc);
+    if(renderer){checkpoint("gpu.begin");if(matrix("app0:fixtures",1))rc=1;checkpoint("gpu.end");}
+    else{fprintf(out,"GPU unavailable: %s\n",SDL_GetError());fflush(out);rc=1;}
+    checkpoint("gpu.cleanup");if(renderer)SDL_DestroyRenderer(renderer);if(win)SDL_DestroyWindow(win);SDL_Quit();renderer=NULL;
+    checkpoint("complete");fclose(out);
+    psvDebugScreenInit();psvDebugScreenPrintf("HEVC Lab 2 R2 complete rc=%d\nux0:data/VitaPlus-HEVC-Lab2.log\nCIRCLE exits\n",rc);
     while(!stopped())sceKernelDelayThread(20000);return rc;
 #else
-    if(argc!=2)return 2;out=stdout;return matrix(argv[1],1);
+    if(argc!=2)return 2;out=stdout;return matrix(argv[1],0);
 #endif
 }
