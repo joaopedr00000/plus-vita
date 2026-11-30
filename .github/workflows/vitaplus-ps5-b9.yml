@@ -4,6 +4,7 @@ on:
     branches: ['experimental/ps5-codecs-b9']
     paths:
       - 'vita-client/**'
+      - 'laboratory/hevc/**'
       - 'tools/build-vita-hevc.sh'
       - 'tools/patch-ffmpeg-vita-hevc.py'
       - 'tools/generate-hevc-test.py'
@@ -28,6 +29,11 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_hevc_sw.c vita-client/src/platform/hevc_sw.c $(pkg-config --cflags --libs libavcodec libavutil libswscale) -o /tmp/hevc-decode
           python3 tools/generate-hevc-test.py /tmp/hevc-fixtures
           for clip in /tmp/hevc-fixtures/*.pvf; do /tmp/hevc-decode "$clip"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: B9-HEVC-synthetic-fixtures
+          path: /tmp/hevc-fixtures/
+          if-no-files-found: error
       - name: Production regressions
         run: |
           set -eu
@@ -39,6 +45,7 @@ jobs:
           /tmp/pv-reorder
           for t in app-workflow app-controls app-recovery h264-config audio-queue deferred-log; do sh "tools/test-$t.sh"; done
   vita:
+    needs: host
     runs-on: ubuntu-latest
     container: vitasdk/vitasdk:latest
     strategy:
@@ -71,6 +78,16 @@ jobs:
             -DPLUS_VITA_FINAL_007=ON -DPLUS_VITA_TEST_007_B8=ON -DPLUS_VITA_TEST_007_B9=ON \
             -DPLUS_VITA_HEVC_REQUEST="$HEVC" -DPLUS_VITA_FFMPEG_ROOT="$PWD/build/ffmpeg" \
             -DPLUS_VITA_CURL_ROOT="$PWD/build/curl-mbedtls"
+      - uses: actions/download-artifact@v4
+        if: matrix.variant == 'HEVC'
+        with:
+          name: B9-HEVC-synthetic-fixtures
+          path: build/hevc-fixtures
+      - name: Build standalone HEVC laboratory
+        if: matrix.variant == 'HEVC'
+        run: |
+          cmake -S laboratory/hevc -B build/hevc-lab -DFFMPEG_ROOT="$PWD/build/ffmpeg" -DFIXTURE_ROOT="$PWD/build/hevc-fixtures"
+          cmake --build build/hevc-lab --parallel 2
       - name: Build experimental artifact
         env:
           VARIANT: ${{ matrix.variant }}
@@ -79,6 +96,10 @@ jobs:
           mkdir -p dist
           cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b9-$VARIANT.vpk"
           cp release/v0.0.7-b9-experimental.md dist/
+          if [ "$VARIANT" = HEVC ]; then
+            cp build/hevc-lab/VitaPlus-HEVC-Lab.vpk dist/
+            cp laboratory/hevc/README.md dist/HEVC-LAB-README.md
+          fi
           cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
           git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
           git -C build/ffmpeg/ffmpeg-source archive --format=tar.gz --prefix=ffmpeg/ HEAD > dist/ffmpeg-source.tar.gz
