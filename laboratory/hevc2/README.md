@@ -1,0 +1,9 @@
+# VitaPlus HEVC Lab 2
+
+Standalone, offline, separate title ID PVHEV0010. No PSN credentials, network, or clock changes. Install the VPK, press CROSS, wait for the matrix to finish; CIRCLE cancels. Collect ux0:data/VitaPlus-HEVC-Lab2.log. Keep the Lab 1 log. GPU cases show the synthetic clip; decode-only cases may leave the last frame visible.
+
+Compare the exact same twelve synthetic clips from Lab 1 (six resolutions, 30/60 source FPS). Each clip: 1–3 slice threads × four modes (decode-only; full CPU RGBA scale then upload; native-size RGBA with GPU scale; native IYUV texture conversion and scale in GXM); plus 2 and 3 frame-thread decode-only cases with EOF draining. Total 168 cases. Frame threading may increase latency and is not a live-stream recommendation. Native IYUV is used only when the accelerated renderer advertises the format. Unavailable GPU paths are skipped, not called a success. CPU_full includes an SDL presentation path on Vita and is not an exact reproduction of Lab 1's direct scanout.
+
+The log separates FFmpeg send/receive, CPU scale/conversion, texture upload, presentation, input parsing, and total elapsed. Compare decoded/elapsed for effective throughput; compare decode_us/decoded for decoder cost. RenderPresent returns after submission/presentation handling; not a photon timing measurement. Two textures alternate. No vsync is requested; backend may impose it anyway. Sampled plane checksums must match for the same fixture across modes/threads; not a full pixel equivalence or GPU color check. Visually check the color bars and moving pattern in GPU modes. The clips are synthetic SDR 8-bit YUV420P and do not represent Sony's actual stream.
+
+SDL Vita GXM native YUV support reference: https://discourse.libsdl.org/t/sdl-vita-add-native-yuv-textures-support/35104 . FFmpeg pinned and patched as in Lab 1. License and source archive included with CI artifact. No changes to the live VitaPlus client.
