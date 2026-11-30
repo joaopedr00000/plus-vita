@@ -15,6 +15,9 @@ int main(void)
     assert(pv_ps5_catalog_launchable("PSCLOUD","PS5","OWNED","EXAMPLE-ENTITLEMENT"));
     assert(!pv_ps5_catalog_launchable("psnow","ps5","owned","EXAMPLE-ENTITLEMENT"));
     assert(!pv_ps5_catalog_launchable("pscloud","ps5","purchase","EXAMPLE-ENTITLEMENT"));
+    assert(pv_ps5_catalog_visible("pscloud","ps5","purchaseable"));
+    assert(!pv_ps5_catalog_launchable("pscloud","ps5","purchaseable","EXAMPLE-ENTITLEMENT"));
+    assert(!pv_ps5_catalog_visible("psnow","ps5","purchaseable"));
     assert(!pv_ps5_catalog_launchable("pscloud","ps5","owned","bad/id"));
     assert(!pv_ps5_catalog_launchable("pscloud","ps4","owned","EXAMPLE-ENTITLEMENT"));
 	assert(!plus_vita_bitrate_valid(0));
