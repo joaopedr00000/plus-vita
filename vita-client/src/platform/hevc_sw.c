@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <errno.h>
 struct PvHevcSw {
     AVCodecContext *ctx;
     AVPacket *packet;
@@ -18,6 +19,11 @@ void pv_hevc_close(PvHevcSw *s){
     if(!s)return;
     sws_freeContext(s->scale);av_frame_free(&s->frame);
     av_packet_free(&s->packet);avcodec_free_context(&s->ctx);free(s);
+}
+static enum AVPixelFormat select_format(AVCodecContext *ctx,const enum AVPixelFormat *formats){
+    (void)ctx;
+    for(;*formats!=AV_PIX_FMT_NONE;formats++)if(*formats==AV_PIX_FMT_YUV420P)return *formats;
+    return AV_PIX_FMT_NONE;
 }
 PvHevcSw *pv_hevc_open(unsigned w,unsigned h,unsigned threads){
     if(!w||!h||w>1280||h>720||threads<1||threads>3)return NULL;
@@ -31,6 +37,7 @@ PvHevcSw *pv_hevc_open(unsigned w,unsigned h,unsigned threads){
     s->ctx->max_pixels=1280LL*736;
     s->ctx->thread_count=threads;s->ctx->thread_type=FF_THREAD_SLICE;
     s->ctx->flags|=AV_CODEC_FLAG_LOW_DELAY;
+    s->ctx->get_format=select_format;
     s->ctx->err_recognition=AV_EF_EXPLODE;
     av_log_set_level(AV_LOG_QUIET);
     if(avcodec_open2(s->ctx,codec,NULL)<0)goto fail;
