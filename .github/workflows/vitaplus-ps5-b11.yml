@@ -5,6 +5,7 @@ on:
     paths:
       - 'vita-client/**'
       - 'tools/build-vita-hevc.sh'
+      - 'tools/build-vita-curl-mbedtls.sh'
       - 'tools/patch-ffmpeg-vita-hevc.py'
       - 'tools/generate-hevc-test.py'
       - '.github/workflows/vitaplus-ps5-b11.yml'
