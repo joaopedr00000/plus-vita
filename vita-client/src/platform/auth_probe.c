@@ -283,6 +283,8 @@ static bool append_catalog_entry(PlusVitaAuthProbeResult *result,
 		if(!isalnum((unsigned char)entry->id[i]) && entry->id[i] != '-'
 			&& entry->id[i] != '_' && entry->id[i] != '.')
 			entry->launch_id_valid = false;
+    /* PS5 needs the exact unified-catalogue stream identifier, not a generic product ID. */
+    if(pv_cloud_enum_equal(entry->platform,"PS5"))entry->launch_id_valid=false;
 	return true;
 }
 
