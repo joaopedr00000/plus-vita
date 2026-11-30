@@ -27,7 +27,7 @@ static int run(unsigned w,unsigned h,unsigned fps,unsigned threads,int display){
     if(!au)goto done;
     if(display){rc=plus_vita_video_present_init(&p);if(rc<0)goto done;ready=1;}
     else {rgba=malloc(PLUS_VITA_SCREEN_PITCH*PLUS_VITA_SCREEN_HEIGHT*4u);if(!rgba)goto done;}
-    sw=pv_hevc_open(w,h,threads);if(!sw)goto done;
+    sw=pv_hevc_open(w,h,threads);if(!sw){rc=-5;goto done;}
     uint64_t start=now();
     for(unsigned i=0;i<n;i++){
         if(stop()||now()-start>30000000u){rc=-2;goto timing;}
