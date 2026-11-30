@@ -20,6 +20,12 @@ typedef struct {
 	bool allow_hevc, prefer_hevc;
 } StreamProfiles;
 
+#if PLUS_VITA_HEVC_GXM
+static unsigned hevc_rank(unsigned w,unsigned h){
+    /* Prefer the best <= 540p offered by the server; otherwise 720p. */
+    return h<=540?1000000u+w*h:w*h;
+}
+#endif
 static bool decode_resolution(pb_istream_t *stream, const pb_field_t *field, void **arg)
 {
 	(void)field;
@@ -63,7 +69,13 @@ static bool decode_resolution(pb_istream_t *stream, const pb_field_t *field, voi
 	}
 	if(hevc_valid && resolution.width>=256 && resolution.height>=144 &&
 		resolution.width<=1280 && resolution.height<=720 &&
-		(!info->video_header_size || (!info->hevc && profiles->prefer_hevc) || (info->hevc && resolution.width*resolution.height<info->video_width*info->video_height))){
+		(!info->video_header_size || (!info->hevc && profiles->prefer_hevc) || (info->hevc &&
+#if PLUS_VITA_HEVC_GXM
+        hevc_rank(resolution.width,resolution.height)>hevc_rank(info->video_width,info->video_height)
+#else
+        resolution.width*resolution.height<info->video_width*info->video_height
+#endif
+        ))){
 		info->hevc=true;info->selected_profile_index=info->profile_count;
 		info->video_header_size=header.size;info->video_width=resolution.width;
 		info->video_height=resolution.height;memcpy(info->video_header,bytes,header.size);

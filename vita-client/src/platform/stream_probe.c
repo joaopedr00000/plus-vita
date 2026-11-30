@@ -9,6 +9,9 @@
 #define PLUS_VITA_HEVC 0
 #endif
 #include "video_present_vita.h"
+#if PLUS_VITA_HEVC_GXM
+#include "hevc_gxm.h"
+#endif
 #include "audio_playback_vita.h"
 #include "audio_repair.h"
 #include "video_fec.h"
@@ -1763,6 +1766,14 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 	bool *user_stopped)
 {
 	PlusVitaVideoPresent present;
+#if PLUS_VITA_HEVC_GXM
+    PvHevcGxm *hevc_gxm=NULL;
+    PvHevcPicture hevc_picture={0};
+    struct {int64_t pts;ProbeQueuedFrame frame;unsigned generation;} hevc_meta[16]={0};
+    int64_t hevc_pts=0;
+    unsigned hevc_epoch=0;
+    bool hevc_fed=false;
+#endif
 	ChiakiFeedbackSender controller_feedback;
 	bool controller_feedback_ready = false;
 #if PLUS_VITA_INPUT_WORKER
@@ -2159,6 +2170,29 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 		plus_vita_latency_span(&probe->latency.queue_wait, frame.enqueued_us, dequeued_us);
 		chiaki_mutex_unlock(&probe->mutex);
 		bool produced = false;
+#if PLUS_VITA_HEVC_GXM
+        bool hevc_path=probe->video_decoder.software_hevc!=NULL;
+        unsigned output_generation=recovery_generation_fed;
+        ProbeQueuedFrame output_frame=frame;
+        if(hevc_path){
+            bool reset=!hevc_fed||(frame.include_header&&hevc_epoch!=recovery_generation_fed);
+            if(reset){memset(hevc_meta,0,sizeof(hevc_meta));hevc_epoch=recovery_generation_fed;}
+            hevc_fed=true;
+            int64_t pts=++hevc_pts;
+            unsigned slot=(unsigned)pts%16;
+            hevc_meta[slot].pts=pts;hevc_meta[slot].frame=frame;hevc_meta[slot].frame.data=NULL;
+            hevc_meta[slot].generation=hevc_epoch;
+            uint64_t t=sceKernelGetProcessTimeWide();
+            native_result=pv_hevc_decode_picture(probe->video_decoder.software_hevc,probe->video_header,
+                frame.include_header?probe->video_header_size:0,frame.data,frame.size,reset,pts,&hevc_picture,&produced);
+            probe->video_decoder.last_prepare_us=0;probe->video_decoder.last_decode_us=sceKernelGetProcessTimeWide()-t;
+            if(produced){
+                unsigned index=(unsigned)hevc_picture.pts%16;
+                if(hevc_picture.pts<=0||hevc_meta[index].pts!=hevc_picture.pts){native_result=-1;produced=false;}
+                else{output_frame=hevc_meta[index].frame;output_generation=hevc_meta[index].generation;}
+            }
+        }else
+#endif
 		native_result = plus_vita_video_decoder_decode(&probe->video_decoder,
 			probe->video_header, frame.include_header ? probe->video_header_size : 0,
 			frame.data, frame.size, plus_vita_video_present_back_buffer(&present),
@@ -2180,6 +2214,30 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 			err = CHIAKI_ERR_UNKNOWN;
 			break;
 		}
+#if PLUS_VITA_HEVC_GXM
+        if(hevc_path&&produced){
+            /* Frame-threaded output carries the original AU identity, not the
+             * latest submission. Never present a pre-recovery delayed frame. */
+            decoded++;
+            if(probe->awaiting_recovery_idr||output_generation!=probe->recovery_resumes){presentation_skips++;continue;}
+            bool recovery_output=probe->recovery_output_pending;
+            chiaki_mutex_unlock(&probe->mutex);
+            if(!hevc_gxm){hevc_gxm=pv_hevc_gxm_open();CHIAKI_LOGI(probe->log,"HEVC GXM init=%d",hevc_gxm!=NULL);}
+            uint64_t t=sceKernelGetProcessTimeWide();
+            native_result=hevc_gxm?pv_hevc_gxm_present(hevc_gxm,&hevc_picture):-1;
+            uint64_t presented=sceKernelGetProcessTimeWide();
+            probe_preview_lock(probe);
+            if(native_result<0){CHIAKI_LOGE(probe->log,"HEVC GXM presentation failed=%d",native_result);err=CHIAKI_ERR_UNKNOWN;break;}
+            /* SDL return is a submission timestamp, not confirmed scanout. */
+            shown.display_sum+=presented-t;shown.displayed++;shown.last_display=presented/1000u;
+            if(!shown.first_display)shown.first_display=shown.last_display;
+            if(recovery_output&&output_generation==probe->recovery_resumes&&!probe->awaiting_recovery_idr)probe->recovery_output_pending=false;
+            probe->video_decoded_frame=true;if(probe->input)probe->input->playback_started=true;
+            (void)output_frame;
+            if(shown.displayed<=4||shown.displayed%60==0)CHIAKI_LOGI(probe->log,"HEVC GXM submitted=%u decode_us=%llu gpu_submit_us=%llu",shown.displayed,(unsigned long long)probe->video_decoder.last_decode_us,(unsigned long long)(presented-t));
+            continue;
+        }
+#endif
 		if(produced)
 		{
 			probe->video_decoded_frame = true;
@@ -2312,7 +2370,13 @@ chiaki_mutex_unlock(&probe->mutex);
 	/* No callback can initialize or use the decoder after the terminal
 	 * state above. Retire it before releasing its borrowed output buffers. */
 	plus_vita_video_decoder_fini(&probe->video_decoder);
+#if PLUS_VITA_HEVC_GXM
+    int gxm_restore=pv_hevc_gxm_close(hevc_gxm);
+#endif
 	native_result = plus_vita_video_present_fini(&present);
+#if PLUS_VITA_HEVC_GXM
+    if(gxm_restore<0)native_result=gxm_restore;
+#endif
 	probe_preview_lock(probe);
 	if(native_result < 0 || err != CHIAKI_ERR_SUCCESS)
 	{

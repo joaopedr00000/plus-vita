@@ -90,7 +90,11 @@ int plus_vita_video_decoder_init_hevc(PlusVitaVideoDecoder *decoder,ChiakiLog *l
 	if(!decoder)return -1;
 	memset(decoder,0,sizeof(*decoder));decoder->decoder_block=-1;
 	decoder->log=log;decoder->width=width;decoder->height=height;
-	decoder->software_hevc=pv_hevc_open(width,height,2);
+	#if PLUS_VITA_HEVC_GXM
+    decoder->software_hevc=pv_hevc_open_frame(width,height,3);
+#else
+    decoder->software_hevc=pv_hevc_open(width,height,2);
+#endif
 	return decoder->software_hevc?0:-1;
 #else
 	(void)decoder;(void)log;(void)width;(void)height;return -1;

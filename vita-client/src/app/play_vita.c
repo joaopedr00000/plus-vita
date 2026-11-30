@@ -120,6 +120,9 @@ static void *allocate(void *context)
 		.game_language=job->language, .resolution=720, .bitrate_kbps=job->bitrate_kbps ? (int)job->bitrate_kbps : 8000,
 		.progress=progress, .is_cancelled=cancelled, .user=play
 	};
+#if PLUS_VITA_HEVC_GXM && PLUS_VITA_HEVC_REQUEST
+    if(ps5)config.bitrate_kbps=2000; /* Initial bandwidth hint; server decides actual stream rate. */
+#endif
 	ChiakiLog log;
 	chiaki_log_init(&log,CHIAKI_LOG_INFO | CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR,
 		plus_vita_diagnostic_chiaki_log,NULL);

@@ -31,6 +31,13 @@ option(PLUS_VITA_TEST_007_B5 "Package VitaPlus v0.0.7 B5 Portal authorization di
 option(PLUS_VITA_TEST_007_B6 "Package VitaPlus v0.0.7 B6 media recovery" OFF)
 option(PLUS_VITA_TEST_007_B8 "Package VitaPlus v0.0.7 B8 touchpad and motion" OFF)
 option(PLUS_VITA_TEST_007_B9 "Build isolated PS5 codec experiment" OFF)
+option(PLUS_VITA_TEST_007_B10 "Experimental HEVC GXM renderer" OFF)
+if(PLUS_VITA_TEST_007_B10)
+  if(NOT PLUS_VITA_TEST_007_B9)
+    message(FATAL_ERROR "B10 requires B9")
+  endif()
+  enable_language(CXX)
+endif()
 option(PLUS_VITA_HEVC_REQUEST "Request PS5 HEVC rather than experimental AVC" OFF)
 set(PLUS_VITA_FFMPEG_ROOT "" CACHE PATH "Static Vita FFmpeg HEVC install")
 set(PLUS_VITA_HEVC OFF)
@@ -256,6 +263,20 @@ if(PLUS_VITA_TEST_007_B9)
     set(VITA_TITLEID "PVPS5A009")
     set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b9-avc-auth3")
     set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B9 AVC A3")
+  endif()
+endif()
+if(PLUS_VITA_TEST_007_B10)
+  set(VITA_VERSION "00.46")
+  if(PLUS_VITA_HEVC_REQUEST)
+    set(VITA_APP_NAME "VitaPlus B10 HEVC")
+    set(VITA_TITLEID "PVPS5H010")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b10-hevc")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B10 HEVC")
+  else()
+    set(VITA_APP_NAME "VitaPlus B10 AVC")
+    set(VITA_TITLEID "PVPS5A010")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b10-avc")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B10 AVC")
   endif()
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
@@ -1574,7 +1595,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
   $<$<BOOL:${PLUS_VITA_BETA3}>:PLUS_VITA_CATALOG_REVISION=\"catalog-r3\">
   PLUS_VITA_FINAL_001=$<BOOL:${PLUS_VITA_FINAL_001}>
   PLUS_VITA_PS5_EXPERIMENTAL=$<BOOL:${PLUS_VITA_PS5_EXPERIMENTAL}>
-  PLUS_VITA_DIRECT_UPDATER=$<BOOL:${PLUS_VITA_FINAL_007}>
+  PLUS_VITA_DIRECT_UPDATER=$<AND:$<BOOL:${PLUS_VITA_FINAL_007}>,$<NOT:$<BOOL:${PLUS_VITA_TEST_007_B9}>>>
   PLUS_VITA_APP_VERSION="${PLUS_VITA_PUBLIC_VERSION}"
   $<$<OR:$<BOOL:${PLUS_VITA_TEST_006_B4}>,$<BOOL:${PLUS_VITA_FINAL_007}>>:PLUS_VITA_DISPLAY_VERSION=\"${PLUS_VITA_DISPLAY_VERSION}\">
   PLUS_VITA_PS3_STARTUP_SAMPLE=$<BOOL:${PLUS_VITA_PS3_STARTUP_SAMPLE}>
@@ -1726,6 +1747,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
+  PLUS_VITA_HEVC_GXM=$<BOOL:${PLUS_VITA_TEST_007_B10}>
   PLUS_VITA_HEVC=$<BOOL:${PLUS_VITA_HEVC}>
   PLUS_VITA_HEVC_REQUEST=$<BOOL:${PLUS_VITA_HEVC_REQUEST}>)
 if(PLUS_VITA_HEVC)
@@ -1737,6 +1759,19 @@ if(PLUS_VITA_HEVC)
     "${PLUS_VITA_FFMPEG_ROOT}/lib/libavutil.a" pthread m z)
 endif()
 
+if(PLUS_VITA_TEST_007_B10)
+  target_sources(${PROJECT_NAME} PRIVATE src/platform/hevc_gxm.c)
+  set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
+  find_package(SDL2 CONFIG QUIET)
+  if(TARGET SDL2::SDL2-static)
+    set(PV_SDL SDL2::SDL2-static)
+  elseif(TARGET SDL2::SDL2)
+    set(PV_SDL SDL2::SDL2)
+  else()
+    set(PV_SDL SDL2)
+  endif()
+  target_link_libraries(${PROJECT_NAME} PRIVATE ${PV_SDL} pthread m z SceGxm_stub SceAudio_stub SceAudioIn_stub SceTouch_stub SceHid_stub SceMotion_stub SceSysmodule_stub SceAppMgr_stub SceAppUtil_stub SceCommonDialog_stub SceIme_stub SceRtc_stub SceDisplay_stub SceCtrl_stub ScePower_stub SceLibKernel_stub SceKernelThreadMgr_stub SceSysmem_stub SceProcessmgr_stub)
+endif()
 vita_create_self(${PROJECT_NAME}.self ${PROJECT_NAME} UNSAFE)
 vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} ${PROJECT_NAME}.self
   VERSION ${VITA_VERSION}

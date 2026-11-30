@@ -1,0 +1,105 @@
+name: VitaPlus B10 experimental HEVC GXM
+on:
+  push:
+    branches: ['experimental/ps5-b10']
+    paths:
+      - 'vita-client/**'
+      - 'tools/build-vita-hevc.sh'
+      - 'tools/patch-ffmpeg-vita-hevc.py'
+      - 'tools/generate-hevc-test.py'
+      - '.github/workflows/vitaplus-ps5-b10.yml'
+      - 'release/v0.0.7-b10-experimental.md'
+  workflow_dispatch:
+concurrency:
+  group: vitaplus-b10-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libavcodec-dev libavutil-dev libswscale-dev libmbedtls-dev libjson-c-dev libfreetype6-dev libpng-dev zlib1g-dev
+      - name: Offline HEVC guards and actual decoding
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined vita-client/tests/test_hevc_annexb.c -o /tmp/hevc-guard
+          /tmp/hevc-guard
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined $(pkg-config --cflags json-c) vita-client/tests/test_cloud_response.c $(pkg-config --libs json-c) -o /tmp/cloud-response
+          /tmp/cloud-response
+          cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_hevc_sw.c vita-client/src/platform/hevc_sw.c $(pkg-config --cflags --libs libavcodec libavutil libswscale) -o /tmp/hevc-decode
+          cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_hevc_picture.c vita-client/src/platform/hevc_sw.c $(pkg-config --cflags --libs libavcodec libavutil libswscale) -o /tmp/hevc-picture
+          python3 tools/generate-hevc-test.py /tmp/hevc-fixtures
+          for clip in /tmp/hevc-fixtures/*.pvf; do /tmp/hevc-decode "$clip"; /tmp/hevc-picture "$clip"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: B10-HEVC-synthetic-fixtures
+          path: /tmp/hevc-fixtures/
+          if-no-files-found: error
+      - name: Production regressions
+        run: |
+          set -eu
+          for t in present_slots media_recovery pcm_transition audio_repair adaptive_stream stream_options region_policy; do
+            cc -std=c11 -O2 -Wall -Wextra -Werror "vita-client/tests/test_$t.c" -o /tmp/pv-test
+            /tmp/pv-test
+          done
+          cc -std=c11 -Wall -Wextra -Werror -Ivita-client/src/platform vita-client/tests/video_reorder_test.c vita-client/src/platform/video_reorder.c -o /tmp/pv-reorder
+          /tmp/pv-reorder
+          for t in app-workflow app-controls app-recovery h264-config audio-queue deferred-log; do sh "tools/test-$t.sh"; done
+  vita:
+    needs: host
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: AVC
+            hevc: 'OFF'
+          - variant: HEVC
+            hevc: 'ON'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Build dependencies
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh tools/build-vita-curl-mbedtls.sh "$PWD/build/curl-mbedtls"
+          test -f "$VITASDK/arm-vita-eabi/include/SDL2/SDL.h" || vdpm install sdl2
+          sh tools/build-vita-hevc.sh "$PWD/build/ffmpeg"
+      - name: Configure B9
+        env:
+          HEVC: ${{ matrix.hevc }}
+        run: |
+          cmake -S vita-client -B build/b9 -DCMAKE_BUILD_TYPE=Release \
+            -DPLUS_VITA_RELEASE_CANDIDATE=ON -DPLUS_VITA_RELEASE_VERSION=v002 \
+            -DPLUS_VITA_PS5_EXPERIMENTAL=ON -DPLUS_VITA_BETA1=ON -DPLUS_VITA_BETA2=ON -DPLUS_VITA_BETA3=ON \
+            -DPLUS_VITA_FINAL_001=ON -DPLUS_VITA_FINAL_002=ON -DPLUS_VITA_FINAL_003=ON \
+            -DPLUS_VITA_FINAL_004=ON -DPLUS_VITA_FINAL_005=ON -DPLUS_VITA_FINAL_005_2=ON \
+            -DPLUS_VITA_FINAL_007=ON -DPLUS_VITA_TEST_007_B8=ON -DPLUS_VITA_TEST_007_B9=ON \
+            -DPLUS_VITA_TEST_007_B10=ON -DPLUS_VITA_HEVC_REQUEST="$HEVC" -DPLUS_VITA_FFMPEG_ROOT="$PWD/build/ffmpeg" \
+            -DPLUS_VITA_CURL_ROOT="$PWD/build/curl-mbedtls"
+      - name: Build experimental artifact
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          cmake --build build/b9 --parallel 2
+          mkdir -p dist
+          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b10-$VARIANT.vpk"
+          cp release/v0.0.7-b10-experimental.md dist/
+          cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
+          git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
+          git -C build/ffmpeg/ffmpeg-source archive --format=tar.gz --prefix=ffmpeg/ HEAD > dist/ffmpeg-source.tar.gz
+          cp build/ffmpeg/ffmpeg-source/COPYING.LGPLv2.1 dist/
+          cp build/ffmpeg/ffmpeg-source/COPYING.LGPLv3 dist/
+          (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VitaPlus-B10-${{ matrix.variant }}-experimental
+          path: dist/
+          if-no-files-found: error
