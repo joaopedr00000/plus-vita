@@ -268,10 +268,11 @@ endif()
 if(PLUS_VITA_TEST_007_B10)
   set(VITA_VERSION "00.47")
   if(PLUS_VITA_HEVC_REQUEST)
-    set(VITA_APP_NAME "VitaPlus B11 HEVC")
+    set(VITA_VERSION "00.48")
+    set(VITA_APP_NAME "VitaPlus B11.1 HEVC")
     set(VITA_TITLEID "PVPS5H011")
-    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b11-hevc")
-    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B11 HEVC")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b11.1-hevc")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B11.1 HEVC")
   else()
     set(VITA_APP_NAME "VitaPlus B11 AVC")
     set(VITA_TITLEID "PVPS5A011")
@@ -1050,8 +1051,12 @@ set(PV_AUTH_OLD [=[
 	char *code = gk_query_param(loc, "code");
 ]=])
 set(PV_AUTH_NEW [=[
-	char *code = c->pscloud ? vp_cloud_oauth_callback(loc,GK_REDIR_PSCLOUD) : gk_query_param(loc, "code");
-    if(c->pscloud)plus_vita_diagnostic_event("allocation.oauth_callback",code?1:0);
+    int callback_reason=0;
+	char *code = c->pscloud ? vp_cloud_oauth_callback_ex(loc,GK_REDIR_PSCLOUD,&callback_reason) : gk_query_param(loc, "code");
+    if(c->pscloud){
+        plus_vita_diagnostic_event("allocation.oauth_callback",code?1:0);
+        plus_vita_diagnostic_event("allocation.oauth_callback_reason",callback_reason);
+    }
 ]=])
 string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_AUTH_OLD}" PV_POS)
 if(PV_POS EQUAL -1)

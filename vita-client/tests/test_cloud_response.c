@@ -52,5 +52,20 @@ int main(void){
     assert(!vp_cloud_oauth_callback("gaikai://local?error=access_denied&code=a","gaikai://local"));
     assert(!vp_cloud_oauth_callback("gaikai://local?code=a&code=b","gaikai://local"));
     assert(!vp_cloud_oauth_callback("https://example.org/?code=a","gaikai://local"));
+    int reason=0;
+    code=vp_cloud_oauth_callback_ex("gaikai://local/?code=a%2Fb+z","gaikai://local",&reason);
+    assert(code&&!strcmp(code,"a/b+z")&&reason==1);free(code);
+    code=vp_cloud_oauth_callback_ex("gaikai://local?code=plain","gaikai://local",&reason);
+    assert(code&&!strcmp(code,"plain")&&reason==1);free(code);
+    assert(!vp_cloud_oauth_callback_ex(NULL,"gaikai://local",&reason)&&reason==2);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local.evil/?code=a","gaikai://local",&reason)&&reason==3);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local@evil/?code=a","gaikai://local",&reason)&&reason==3);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local//?code=a","gaikai://local",&reason)&&reason==3);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local/other?code=a","gaikai://local",&reason)&&reason==3);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local/?error=access_denied&code=a","gaikai://local",&reason)&&reason==4);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local/?state=a","gaikai://local",&reason)&&reason==5);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local/?code=a&code=b","gaikai://local",&reason)&&reason==6);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local/?code=%00","gaikai://local",&reason)&&reason==6);
+    assert(!vp_cloud_oauth_callback_ex("gaikai://local/?code=","gaikai://local",&reason)&&reason==6);
     puts("Cloud response envelope, server-issued IDs and bounded error categories passed");return 0;
 }
