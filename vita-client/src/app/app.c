@@ -1051,7 +1051,7 @@ static void detail_view(PlusVitaApp *app, const char *notice)
 	char platform_line[128];
 	snprintf(platform_line,sizeof(platform_line),PV_TR("Platform: %s"),game->ps2_classic?"PS2":game->platform[0] ? game->platform : PV_TR("Not specified"));
 	snprintf(app->detail_status,sizeof(app->detail_status),"%s\n%s\n%s",game->name,platform_line,
-		PV_TR(notice ? notice : ps5 ? (game->launch_id_valid ? "EXPERIMENTAL PS5: target 540p60 / 2 Mbps. The server may refuse or offer another profile. Crashes or stutter may occur. Select Continue to test." : "EXPERIMENTAL PS5: browse only. No eligible launch identifier returned.") : game->launch_id_valid ? "Cloud catalogue title. Streaming eligibility is checked at launch." : "Play unavailable: required launch information is missing."));
+		PV_TR(notice ? notice : ps5 ? (game->launch_id_valid ? "EXPERIMENTAL PS5: 720p session request, 540p preferred when available (HEVC beta). The service may refuse. Crashes or stutter may occur. Select Continue to test." : "EXPERIMENTAL PS5: browse only. No eligible launch identifier returned.") : game->launch_id_valid ? "Cloud catalogue title. Streaming eligibility is checked at launch." : "Play unavailable: required launch information is missing."));
 	app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_DETAILS,.title=game->name,.subtitle=ps5?"PS5 EXPERIMENTAL":"GAME DETAILS",.body=app->detail_status,.hint="X  Select     O  Back",.detail=game,
 		.actions={{game->launch_id_valid ? PLUS_VITA_ACTION_PLAY : PLUS_VITA_ACTION_DISABLED,game->launch_id_valid ? (ps5?"Continue (experimental)":"Play") : "Play unavailable",64,380,832,52},{PLUS_VITA_ACTION_BACK,"Back",64,444,832,52}},.action_count=2};
 }

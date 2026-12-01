@@ -121,7 +121,11 @@ static void *allocate(void *context)
 		.progress=progress, .is_cancelled=cancelled, .user=play
 	};
 #if PLUS_VITA_HEVC_GXM && PLUS_VITA_HEVC_REQUEST
-    if(ps5){config.resolution=540;config.bitrate_kbps=2000;} /* Experimental target; service decides actual stream rate. */
+    /* B11.3: controlled provisioning comparison using the upstream
+     * Pylux/CloudPad 720p preset. Keep bitrate and decoder/profile
+     * selection unchanged; the service determines offered profiles.
+     * Do not retry or alter authorization on a service refusal. */
+    if(ps5){config.resolution=720;config.bitrate_kbps=2000;}
 #endif
 	ChiakiLog log;
 	chiaki_log_init(&log,CHIAKI_LOG_INFO | CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR,
