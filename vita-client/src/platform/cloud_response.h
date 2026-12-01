@@ -184,6 +184,20 @@ static inline char *vp_cloud_response_key(const char *header,const char *body)
     return copy;
 }
 
+/* Identify the known top-level component independently of a generic error.
+ * Only a fixed numeric category crosses the diagnostic boundary. */
+static inline unsigned vp_cloud_component(const char *s)
+{
+    if(!s||strlen(s)>8192)return 0;
+    struct json_object *root=json_tokener_parse(s),*v=NULL;
+    unsigned code=0;
+    if(root&&json_object_is_type(root,json_type_object)&&
+       json_object_object_get_ex(root,"componentCode",&v)&&v&&
+       json_object_is_type(v,json_type_string)&&json_object_get_string_len(v)==3&&
+       !strcmp(json_object_get_string(v),"002"))code=2;
+    if(root)json_object_put(root);
+    return code;
+}
 /* Finite numeric categories only: never persist response text or credentials. */
 static inline unsigned vp_cloud_event_field(struct json_object *row)
 {

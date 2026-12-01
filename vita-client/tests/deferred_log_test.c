@@ -74,6 +74,10 @@ static void privacy_entrypoints(void)
 	plus_vita_diagnostic_progress(oversized);
 	plus_vita_diagnostic_chiaki_log(CHIAKI_LOG_WARNING,oversized,NULL);
 	plus_vita_diagnostic_event("allocation.complete",-1);
+	plus_vita_diagnostic_event("allocation.oauth_callback_reason",4);
+	plus_vita_diagnostic_event("allocation.oauth_callback_reason",123456789);
+	plus_vita_diagnostic_event("allocation.component",2);
+	plus_vita_diagnostic_event("allocation.component",123456789);
 	plus_vita_diagnostic_stream_startup(PLUS_VITA_STREAM_STARTUP_PS3_FEEDBACK);
 	plus_vita_diagnostic_counter("decrypted_video_packets", 0);
 	plus_vita_diagnostic_counter("decrypted_audio_packets", 0);
@@ -96,6 +100,8 @@ static void privacy_entrypoints(void)
 	FILE *f=fopen(plus_vita_diagnostic_path(),"rb"); assert(f);
 	char line[2048]; bool complete=false;
 	const char *const expected[]={
+		"code=4 allocation.oauth_callback_reason", "code=0 allocation.oauth_callback_reason",
+		"code=2 allocation.component", "code=0 allocation.component",
 		"code=20 stream.startup.ps3_feedback_started", "final counter=decrypted_video_packets count=0",
 		"final counter=decrypted_audio_packets count=0", "final counter=capture_frames count=0",
 		"final counter=heartbeats_sent count=59", "final counter=feedback_state_sends count=299",

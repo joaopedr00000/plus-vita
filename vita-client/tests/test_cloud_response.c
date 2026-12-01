@@ -22,6 +22,11 @@ int main(void){
     assert(vp_cloud_event("{\"errors\":[{\"name\":\"invalidAuthCode\"}]}")==12);
     assert(vp_cloud_event("{\"errors\":[{\"description\":\"Bad Request\"}]}")==19);
     assert(vp_cloud_event("{\"componentCode\":\"002\"}")==21);
+    assert(vp_cloud_component("{\"componentCode\":\"002\",\"errors\":[{\"description\":\"Unauthorized\"}]}")==2);
+    assert(vp_cloud_component("{\"componentCode\":\"003\"}")==0);
+    assert(vp_cloud_component("{\"componentCode\":2}")==0);
+    assert(vp_cloud_component("{\"secret\":\"002\"}")==0);
+    assert(vp_cloud_component(NULL)==0);
     assert(vp_cloud_event("{\"description\":\"private arbitrary text\"}")==0);
     char *code=vp_cloud_oauth_code("gaikai://local?code=abc%2F%2B%3D%25+def&other=1#ignore");
     assert(code&&!strcmp(code,"abc/+=%+def"));free(code);

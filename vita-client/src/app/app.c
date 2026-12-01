@@ -1542,6 +1542,14 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			if(datacenters_read(app,event.data)) datacenters_view(app);
 			else detail_view(app,"The service returned no eligible servers. Try again later.");
 		}
+        else if(event.status==PLUS_VITA_RESULT_SERVICE_ERROR && !event.playback_started &&
+            event.stream_diagnostic.valid && event.stream_diagnostic.phase==6 &&
+            (event.stream_diagnostic.http==401||event.stream_diagnostic.http==403) &&
+            app->catalogue_count && app->catalogue[app->matches[app->catalogue_selection]].ps5_stream_id[0]) {
+            detail_view(app,(app->ui_language==2||app->ui_language==3)?
+                "A Sony recusou a sessão PS5 antes do vídeo. A conta foi mantida. Verifique o acesso no serviço oficial. Não é uma falha do servidor de vídeo.":
+                "Sony refused this PS5 session before video. Account retained. Check access on the official service. This is not a video server failure.");
+        }
 		else if((event.status==PLUS_VITA_RESULT_SERVICE_ERROR || event.status==PLUS_VITA_RESULT_NETWORK_ERROR) && !event.playback_started && plus_vita_manual_dc_valid(app->selected_dc)) {
 			/* Use only the current title's server list. If the service returned
 			 * a fresh list, prefer it to the previous discovery result. */
@@ -1557,10 +1565,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(event.status==PLUS_VITA_RESULT_STREAM_STOPPED) stream_stopped_view(app);
 		else if(event.status==PLUS_VITA_RESULT_SERVICE_ERROR)
 #if PLUS_VITA_PS5_EXPERIMENTAL
-			if(event.stream_diagnostic.phase==6 &&
-            (event.stream_diagnostic.http==401||event.stream_diagnostic.http==403))
-            detail_view(app,"PS5 session authorization refused. Check eligibility and sign-in on the official service. No video was started.");
-        else detail_view(app,"Server discovery failed before a list was received. Try Play again.");
+            detail_view(app,"Server discovery failed before a list was received. Try Play again.");
 #else
 			detail_view(app,"The cloud service could not start this session.\nTry Play again.");
 #endif

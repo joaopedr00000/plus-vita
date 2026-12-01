@@ -268,11 +268,11 @@ endif()
 if(PLUS_VITA_TEST_007_B10)
   set(VITA_VERSION "00.47")
   if(PLUS_VITA_HEVC_REQUEST)
-    set(VITA_VERSION "00.48")
-    set(VITA_APP_NAME "VitaPlus B11.1 HEVC")
+    set(VITA_VERSION "00.49")
+    set(VITA_APP_NAME "VitaPlus B11.2 HEVC")
     set(VITA_TITLEID "PVPS5H011")
-    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b11.1-hevc")
-    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B11.1 HEVC")
+    set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-b11.2-hevc")
+    set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B11.2 HEVC")
   else()
     set(VITA_APP_NAME "VitaPlus B11 AVC")
     set(VITA_TITLEID "PVPS5A011")
@@ -1002,11 +1002,12 @@ set(PV_COMPAT_NEW [=[	ChiakiErrorCode e = cc_http_perform(c->log, &req, resp_out
     if(resp_out->status_code>=100 && resp_out->status_code<=599)
         plus_vita_diagnostic_event("allocation.http",(int)resp_out->status_code);
     if(resp_out->status_code>=400){
-        char *ev = gk_header_value(resp_out->headers,"x-gaikai-event");
+        char *ev = c->pscloud ? vp_cloud_final_header(resp_out->headers,"x-gaikai-event") : gk_header_value(resp_out->headers,"x-gaikai-event");
         unsigned code=vp_cloud_event(ev);
         free(ev);
         if(!code)code=vp_cloud_event(resp_out->data);
         plus_vita_diagnostic_event("allocation.reason",(int)code);
+        if(c->pscloud)plus_vita_diagnostic_event("allocation.component",(int)vp_cloud_component(resp_out->data));
     }
     free(h_ua);]=])
 string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_COMPAT_OLD}" PV_POS)

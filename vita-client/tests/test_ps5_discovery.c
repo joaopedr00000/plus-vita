@@ -58,6 +58,18 @@ int main(void){
     ended(app,discover,PLUS_VITA_RESULT_SERVICE_ERROR,NULL);
     assert(plus_vita_app_view(app).screen==PLUS_VITA_APP_DETAILS);
     assert(!strstr(plus_vita_app_view(app).body,"HTTP: 403"));
+    discover=click(app,PLUS_VITA_ACTION_PLAY);
+    plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_PLAY_ENDED,.operation=discover.operation,
+        .status=PLUS_VITA_RESULT_SERVICE_ERROR,.stream_diagnostic={.valid=true,.phase=6,.http=401,.reason=20,.client_mode=2}});
+    v=plus_vita_app_view(app);
+    assert(v.screen==PLUS_VITA_APP_DETAILS && strstr(v.body,"recusou a sessão PS5") && strstr(v.body,"HTTP: 401"));
+    discover=click(app,PLUS_VITA_ACTION_PLAY);
+    ended(app,discover,PLUS_VITA_RESULT_DATACENTERS,"[{\"dataCenter\":\"test-a\"}]");
+    e=click(app,PLUS_VITA_ACTION_DATACENTER);
+    plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_PLAY_ENDED,.operation=e.operation,
+        .status=PLUS_VITA_RESULT_SERVICE_ERROR,.stream_diagnostic={.valid=true,.phase=6,.http=403,.reason=20,.client_mode=2}});
+    v=plus_vita_app_view(app);
+    assert(v.screen==PLUS_VITA_APP_DETAILS && strstr(v.body,"recusou a sessão PS5") && strstr(v.body,"HTTP: 403"));
     plus_vita_app_destroy(app);
     puts("PS5 discovery, empty list, retry and manual selection regression passed");return 0;
 }
