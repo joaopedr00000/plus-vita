@@ -10,6 +10,11 @@
 #include "ui_flow.h"
 #include "play_vita.h"
 #include "attempt_log.h"
+#if PLUS_VITA_PORTAL_LAB
+#include "../platform/portal_lab.h"
+#include <sys/stat.h>
+#include <errno.h>
+#endif
 #include "../platform/cloud_experimental.h"
 #if PLUS_VITA_QR_PAIRING
 #include "qr_pair_vita.h"
@@ -389,12 +394,27 @@ static int migration_failed(void)
     return 1;
 }
 #endif
+#if PLUS_VITA_PORTAL_LAB
+static bool portal_lab_dirs(void){
+    const char *const dirs[]={PV_ROOT,PV_ROOT "/Cache",PV_ROOT "/Cache/Covers",PV_ROOT "/Cache/Themes",PV_ROOT "/Cache/PS5-Catalog",PV_ROOT "/Wallpapers",PV_ROOT "/Settings",PV_ROOT "/Imports",PV_ROOT "/Logs",PV_ROOT "/Captures"};
+    for(unsigned i=0;i<sizeof(dirs)/sizeof(dirs[0]);i++){struct stat st;if(mkdir(dirs[i],0700)!=0&&errno!=EEXIST)return false;if(stat(dirs[i],&st)!=0||!S_ISDIR(st.st_mode))return false;}
+    return true;
+}
+#endif
 int plus_vita_app_run(void)
 {
 #if PLUS_VITA_ADAPTIVE_STREAM
-    if(!pv_storage_migrate("ux0:data")||!pv_key_storage_migrate("ur0:data"))return migration_failed();
+    if(PLUS_VITA_PORTAL_LAB){
+#if PLUS_VITA_PORTAL_LAB
+        if(!portal_lab_dirs())return migration_failed();
+#endif
+    }else if(!pv_storage_migrate("ux0:data")||!pv_key_storage_migrate("ur0:data"))return migration_failed();
 #endif
 	plus_vita_diagnostic_ui_begin();
+#if PLUS_VITA_PORTAL_LAB
+    PvLabRun lab={.error=-1};lab.local=pv_lab_local(plus_vita_diagnostic_event);
+    bool lab_finalized=false;
+#endif
 	bool log_available = plus_vita_diagnostic_persistence_ok();
 	UiDisplay *display = calloc(1, sizeof(*display));
 	PlusVitaApp *app = plus_vita_app_create();
@@ -420,7 +440,7 @@ int plus_vita_app_run(void)
 	bool curl_ready = network_ready && curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
 	bool recovery_ready = plus_vita_recovery_init();
 #if PLUS_VITA_ADAPTIVE_STREAM
-	PvUpdater *updater=pv_updater_create();bool update_checked=false;
+	PvUpdater *updater=PLUS_VITA_PORTAL_LAB?NULL:pv_updater_create();bool update_checked=PLUS_VITA_PORTAL_LAB;
 #endif
 	if(curl_ready) covers = PLUS_VITA_ADAPTIVE_STREAM ? plus_vita_covers_create_cached(PV_COVER_DIR) : plus_vita_covers_create();
 	SceCtrlPadInputMode previous_mode = SCE_CTRL_MODE_DIGITAL;
@@ -480,6 +500,19 @@ int plus_vita_app_run(void)
 			reported_screen=PLUS_VITA_APP_CLOSED;
 		}
 		PlusVitaAppView current=plus_vita_app_view(app);
+#if PLUS_VITA_PORTAL_LAB
+        if(current.screen==PLUS_VITA_APP_LAB_RESULT&&!lab_finalized&&workers_idle&&plus_vita_account_idle(storage)){
+            PlusVitaStreamDiagnostic d=plus_vita_diagnostic_stream_snapshot();
+            plus_vita_diagnostic_event("lab.account",lab.account_ok?1:lab.account_attempted?2:0);
+            plus_vita_diagnostic_event("lab.allocation",lab.allocated?1:lab.online?2:0);
+            plus_vita_diagnostic_event("lab.video",lab.video?1:0);
+            plus_vita_diagnostic_event("lab.complete",1);
+            plus_vita_diagnostic_ui_end();
+            char summary[1024];pv_lab_summary(summary,sizeof(summary),lab,d,plus_vita_diagnostic_path(),plus_vita_diagnostic_persistence_ok());
+            plus_vita_ui_flow_event(&flow,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_LAB_REPORT,.data=summary},0);
+            lab_finalized=true;flow.dirty=true;current=plus_vita_app_view(app);
+        }
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
         display->menu_language=current.ui_language;
         PvUpdateReport update_report;
@@ -670,6 +703,11 @@ int plus_vita_app_run(void)
 				else if(effect.kind==PLUS_VITA_EFFECT_PLAY)
 				{
 					session_input.layout=effect.controls;
+#if PLUS_VITA_PORTAL_LAB
+                    /* No automatic reruns and no online request if local checks failed. */
+                    if(lab.online||lab.local.failed){plus_vita_ui_flow_event(&flow,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_PLAY_ENDED,.operation=effect.operation,.status=PLUS_VITA_RESULT_UNSUPPORTED},0);goto lab_effect_done;}
+                    lab.online=true;
+#endif
 					session_input.profile_kbps=effect.profile_kbps;session_input.options=effect.stream_options;session_input.hud=effect.hud;session_input.playback_started=false;
 #if PLUS_VITA_ADAPTIVE_STREAM
 					session_input.paint_hud=performance_hud;session_input.hud_context=display;
@@ -712,6 +750,10 @@ int plus_vita_app_run(void)
 						.status = storage_effect(effect.kind) ? PLUS_VITA_RESULT_STORAGE_ERROR : PLUS_VITA_RESULT_BUSY }, 0);
 				}
 			}
+
+#if PLUS_VITA_PORTAL_LAB
+lab_effect_done:
+#endif
 			plus_vita_credential_clear(&effect.credential);
 			plus_vita_credential_clear(&effect.vault_password);plus_vita_credential_clear(&effect.vault_previous);
 			flow.dirty = true;
@@ -721,6 +763,9 @@ int plus_vita_app_run(void)
 			PlusVitaAppEvent service_result;
 			if(plus_vita_account_poll(workers[i], &service_result)) {
 				plus_vita_diagnostic_event("account.complete",(int)service_result.status);
+#if PLUS_VITA_PORTAL_LAB
+                if(service_result.kind==PLUS_VITA_EVENT_AUTHORIZED){lab.account_attempted=true;lab.account_ok=service_result.status==PLUS_VITA_RESULT_OK;if(!lab.account_ok)lab.error=(int)service_result.status;}
+#endif
 				plus_vita_ui_flow_event(&flow, service_result, 0);
 				plus_vita_account_release_result(workers[i]);
 				flow.dirty = true;
@@ -731,6 +776,9 @@ int plus_vita_app_run(void)
 			ChiakiErrorCode allocation_error=CHIAKI_ERR_UNKNOWN;
 			uint64_t operation=0;
 			plus_vita_play_take(play,&provision,&allocation_error,&operation);
+#if PLUS_VITA_PORTAL_LAB
+            lab.allocated=allocation_error==CHIAKI_ERR_SUCCESS;lab.error=(int)allocation_error;
+#endif
 			if(operation && operation==plus_vita_app_view(app).operation) {
 				#if PLUS_VITA_PS5_EXPERIMENTAL
 				/* Discovery deliberately stops before allocation. Only names are retained by the UI. */
@@ -757,6 +805,9 @@ int plus_vita_app_run(void)
 					stream_error=plus_vita_play_stream(&provision,
 						&user_stopped,play_connect_pump,&session_input.controller,&session_input);
 					menu_controller=session_input.controller;
+#if PLUS_VITA_PORTAL_LAB
+                    lab.video=session_input.playback_started;lab.error=(int)stream_error;
+#endif
 				}
 				PlusVitaRecovery stopped=plus_vita_recovery_poll();
 				plus_vita_ui_flow_tick(&flow,plus_vita_latency_now_us());
@@ -833,7 +884,11 @@ int plus_vita_app_run(void)
 #if PLUS_VITA_DIRECT_UPDATER
     if(!account_closed||!storage_closed||!play_closed||!covers_closed||!display_closed)pv_direct_cancel_pending();
 #endif
-	plus_vita_diagnostic_ui_end();
+	#if PLUS_VITA_PORTAL_LAB
+    if(!lab_finalized)plus_vita_diagnostic_ui_end();
+#else
+    plus_vita_diagnostic_ui_end();
+#endif
 	/* On failed scanout restoration leave its buffers alive until process exit. */
 	return result;
 }

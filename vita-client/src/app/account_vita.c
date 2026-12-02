@@ -386,6 +386,10 @@ PlusVitaAccount *plus_vita_account_create(void)
 
 bool plus_vita_account_start(PlusVitaAccount *account, const PlusVitaAppEffect *effect)
 {
+#if PLUS_VITA_PORTAL_LAB
+	/* Mandatory read-only boundary: never mutate production account/key/import files. */
+	if(effect->kind!=PLUS_VITA_EFFECT_LOAD_ACCOUNT && effect->kind!=PLUS_VITA_EFFECT_AUTHORIZE) return false;
+#endif
 	if(account->running) return false;
 	if(effect->kind != PLUS_VITA_EFFECT_READ_IMPORT
 		&& effect->kind != PLUS_VITA_EFFECT_AUTHORIZE && effect->kind != PLUS_VITA_EFFECT_LOAD_ACCOUNT

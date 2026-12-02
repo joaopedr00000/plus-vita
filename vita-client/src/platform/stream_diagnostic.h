@@ -8,5 +8,7 @@ typedef struct {
     unsigned phase, http, reason, startup;
     unsigned client_mode; /* actual envelope: 1 PC, 2 Portal; 0 legacy or unavailable */ /* startup = enum + 1; 0 unavailable */
     int native_error; /* -1 unavailable */
+    unsigned preflight, oauth_mask, auth_ready, component;
+    bool authorized;
 } PlusVitaStreamDiagnostic;
 #endif

@@ -8,7 +8,7 @@
 int main(void)
 {
 	int result;
-#if PLUS_VITA_ADAPTIVE_STREAM
+#if PLUS_VITA_ADAPTIVE_STREAM && !PLUS_VITA_PORTAL_LAB
 	if(pv_update_is_helper())result=pv_update_run_helper();
 	else
 #endif

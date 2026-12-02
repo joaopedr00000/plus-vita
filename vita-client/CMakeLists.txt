@@ -280,6 +280,17 @@ if(PLUS_VITA_TEST_007_B10)
     set(PLUS_VITA_DISPLAY_VERSION "0.0.7 B11 AVC")
   endif()
 endif()
+option(PLUS_VITA_PORTAL_LAB "Standalone Portal interoperability laboratory" OFF)
+if(PLUS_VITA_PORTAL_LAB)
+  if(NOT PLUS_VITA_TEST_007_B10 OR NOT PLUS_VITA_HEVC_REQUEST OR NOT PLUS_VITA_BETA3 OR NOT PLUS_VITA_FINAL_002)
+    message(FATAL_ERROR "Portal Lab requires B11 HEVC, LAN QR and account vault")
+  endif()
+  set(VITA_APP_NAME "VitaPlus Portal Lab")
+  set(VITA_TITLEID "PVPRTL001")
+  set(VITA_VERSION "00.01")
+  set(PLUS_VITA_PUBLIC_VERSION "portal-lab-0.1")
+  set(PLUS_VITA_DISPLAY_VERSION "Portal Lab 0.1")
+endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
   set(VITA_APP_NAME "Plus-Vita PS3 Test")
   set(VITA_TITLEID "PLVTPS352")
@@ -1604,6 +1615,7 @@ elseif(PLUS_VITA_BETA2)
   target_link_libraries(${PROJECT_NAME} PRIVATE plus_vita_qr SceCamera_stub m)
 endif()
 target_compile_definitions(${PROJECT_NAME} PRIVATE
+  PLUS_VITA_PORTAL_LAB=$<BOOL:${PLUS_VITA_PORTAL_LAB}>
   PLUS_VITA_QR_PAIRING=$<BOOL:${PLUS_VITA_BETA2}>
   PLUS_VITA_LAN_LOGIN=$<BOOL:${PLUS_VITA_BETA3}>
   PLUS_VITA_ADAPTIVE_STREAM=$<BOOL:${PLUS_VITA_BETA3}>

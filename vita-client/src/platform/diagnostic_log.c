@@ -20,7 +20,11 @@
 #else
 #define PV_LOG_DIR ""
 #endif
+#if PLUS_VITA_PORTAL_LAB
+#define PV_LOG_PREFIX "Portal-Protocol-Lab-"
+#else
 #define PV_LOG_PREFIX "VitaPlus-Diagnostic-"
+#endif
 #define PV_LOG_SUFFIX ".log"
 static char diagnostic_path[128];
 const char *plus_vita_diagnostic_path(void){return diagnostic_path;}
@@ -31,8 +35,13 @@ static void diagnostic_filename(time_t stamp)
 	snprintf(diagnostic_path,sizeof(diagnostic_path),"%s",PLUS_VITA_PS3_REPLAY_LOG_PATH);
 #else
 	char date[32];struct tm utc;
+#if PLUS_VITA_PORTAL_LAB
+	if(stamp==(time_t)-1||!gmtime_r(&stamp,&utc)||!strftime(date,sizeof(date),"%d-%m-%Y-%H-%M-%S",&utc))
+		strcpy(date,"00-00-0000-00-00-00");
+#else
 	if(stamp==(time_t)-1||!gmtime_r(&stamp,&utc)||!strftime(date,sizeof(date),"%d-%m-%Y-%H-%M",&utc)||strlen(date)!=16)
 		strcpy(date,"00-00-0000-00-00");
+#endif
 	snprintf(diagnostic_path,sizeof(diagnostic_path),"%s%s%s%s",PV_LOG_DIR,PV_LOG_PREFIX,date,PV_LOG_SUFFIX);
 #endif
 }
@@ -69,7 +78,7 @@ static FILE *diagnostic_open(void)
 	return fopen(diagnostic_path,"w");
 }
 
-#if !(defined(__vita__) && PLUS_VITA_PS3_REPLAY)
+#if !(defined(__vita__) && PLUS_VITA_PS3_REPLAY) && !PLUS_VITA_PORTAL_LAB
 /* Match only the exact timestamped filename format; never other file types. */
 static bool diagnostic_dated_name(const char *name)
 {
@@ -91,7 +100,7 @@ static bool diagnostic_dated_name(const char *name)
  * graphical session logs. Host tests use an isolated working directory. */
 static void diagnostic_remove_legacy(void)
 {
-#if !(defined(__vita__) && PLUS_VITA_PS3_REPLAY)
+#if !(defined(__vita__) && PLUS_VITA_PS3_REPLAY) && !PLUS_VITA_PORTAL_LAB
 #ifdef __vita__
 #define PV_OLD_LOG_PREFIX PV_DIAG_DIR
 #else
@@ -479,7 +488,7 @@ void plus_vita_diagnostic_event(const char *event, int code)
 		"stream.video.slice_guard_rejected",
 		"replay.begin","replay.complete","replay.input_validated","replay.decoder_ready",
 		"replay.drain_begin","recovery.wifi","recovery.sleep","app.start","app.stop",
-		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_rows","catalog.ps5_visible","catalog.ps5_browse_only","catalog.ps5_fetch_rc","video.request_height","video.target_fps","video.codec_hevc","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.key_header","allocation.config_key_source","allocation.preflight_http","allocation.oauth_location_source","allocation.oauth_callback","allocation.oauth_callback_reason","allocation.component","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes"};
+		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_rows","catalog.ps5_visible","catalog.ps5_browse_only","catalog.ps5_fetch_rc","video.request_height","video.target_fps","video.codec_hevc","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.key_header","allocation.config_key_source","allocation.preflight_http","allocation.oauth_location_source","allocation.oauth_callback","allocation.oauth_callback_reason","allocation.component","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes","lab.local_pass","lab.local_fail","lab.account","lab.allocation","lab.video","lab.complete"};
 	if(!event) return;
 	for(unsigned i=0;i<sizeof(names)/sizeof(names[0]);i++)
 		if(strncmp(event,names[i],strlen(names[i])+1)==0) {
@@ -502,8 +511,18 @@ void plus_vita_diagnostic_event(const char *event, int code)
 			pthread_mutex_lock(&diagnostic_write_mutex);
 			if(!strcmp(names[i],"allocation.begin")) stream_diag=(PlusVitaStreamDiagnostic){0};
             else if(!strcmp(names[i],"allocation.envelope_mode"))stream_diag.client_mode=(unsigned)code;
+#if PLUS_VITA_PORTAL_LAB
+            else if(!strcmp(names[i],"allocation.preflight_http"))stream_diag.preflight=(unsigned)code;
+            else if(!strcmp(names[i],"allocation.oauth_callback") && code==1) {if(stream_diag.phase==4)stream_diag.oauth_mask|=1u;else if(stream_diag.phase==5)stream_diag.oauth_mask|=2u;}
+            else if(!strcmp(names[i],"allocation.auth_ready"))stream_diag.auth_ready=(unsigned)code;
+            else if(!strcmp(names[i],"allocation.component"))stream_diag.component=(unsigned)code;
+#endif
 			else if(!strcmp(names[i],"allocation.phase")) {stream_diag.phase=(unsigned)code;stream_diag.http=0;stream_diag.reason=0;stream_diag.valid=true;}
-			else if(!strcmp(names[i],"allocation.http")) {stream_diag.http=(unsigned)code;stream_diag.reason=0;stream_diag.valid=true;}
+			else if(!strcmp(names[i],"allocation.http")) {stream_diag.http=(unsigned)code;stream_diag.reason=0;stream_diag.valid=true;
+#if PLUS_VITA_PORTAL_LAB
+                if(stream_diag.phase==6&&code==200)stream_diag.authorized=true;
+#endif
+            }
 			else if(!strcmp(names[i],"allocation.reason")) stream_diag.reason=(unsigned)code;
 			pthread_mutex_unlock(&diagnostic_write_mutex);
 			write_line("EVENT",names[i],code); return;

@@ -115,7 +115,7 @@ static void *allocate(void *context)
 		.store_country=job->store_country,
 		.store_lang=job->store_language,
 		.owned_entitlement_id="", .owned_platform="",
-		.catalog_is_foreign=false, .skip_account_attr_check=true,
+		.catalog_is_foreign=false, .skip_account_attr_check=!PLUS_VITA_PORTAL_LAB,
 		.forced_datacenter=job->datacenter[0] ? job->datacenter : "Auto", .prior_datacenters_json="",
 		.game_language=job->language, .resolution=720, .bitrate_kbps=job->bitrate_kbps ? (int)job->bitrate_kbps : 8000,
 		.progress=progress, .is_cancelled=cancelled, .user=play
@@ -174,7 +174,7 @@ bool plus_vita_play_start(PlusVitaPlay *play,const PlusVitaAppEffect *effect)
 		|| !effect->credential.length) return false;
 	#if PLUS_VITA_PS5_EXPERIMENTAL
     if((effect->game.ps5_stream_id[0]||pv_cloud_enum_equal(effect->game.platform,"PS5"))&&!plus_vita_cloud_identifier_valid(effect->game.ps5_stream_id))return false;
-	if((strcmp(effect->datacenter,PLUS_VITA_DC_DISCOVER) && !plus_vita_manual_dc_valid(effect->datacenter))
+	if((!(PLUS_VITA_PORTAL_LAB && !effect->datacenter[0]) && strcmp(effect->datacenter,PLUS_VITA_DC_DISCOVER) && !plus_vita_manual_dc_valid(effect->datacenter))
 		|| !plus_vita_bitrate_valid(effect->bitrate_kbps)) return false;
 	#endif
 	play->job=*effect;

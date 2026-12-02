@@ -2131,6 +2131,11 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 			break;
 		}
 #endif
+#if PLUS_VITA_PORTAL_LAB
+        /* One bounded live interoperability check, not an endurance benchmark. */
+        if(shown.first_display && now-shown.first_display>=10000u){probe->state=PROBE_COMPLETE;break;}
+        if(now-started>=45000u){err=CHIAKI_ERR_TIMEOUT;break;}
+#endif
 		/* Keep actual last_display truthful. A validated recovery IDR gets a
 		 * fresh output deadline, not the stale deadline from before the freeze. */
 		uint64_t output_deadline_base = shown.last_display;

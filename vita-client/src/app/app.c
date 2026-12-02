@@ -25,6 +25,9 @@
 
 struct plus_vita_app_t {
 	PlusVitaAppView view;
+#if PLUS_VITA_PORTAL_LAB
+    char lab_body[1024];
+#endif
 	size_t welcome_selection;
 	uint64_t next_operation, pending_operation;
 	uint64_t account_epoch;
@@ -82,8 +85,23 @@ struct plus_vita_app_t {
 	char update_body[768];
 };
 
+#if PLUS_VITA_PORTAL_LAB
+static void lab_result(PlusVitaApp *app,const char *message){
+    app->pending_operation=0;app->waiting_for=PLUS_VITA_EFFECT_NONE;
+    snprintf(app->lab_body,sizeof(app->lab_body),"%s",message?message:"Finishing report...");
+    app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_LAB_RESULT,.title="Portal Protocol Lab - Results",.subtitle="RESULTS",.body=app->lab_body,.hint="X / O Exit",
+        .actions={{PLUS_VITA_ACTION_EXIT,"Exit - copy log before relaunching",64,444,832,52}},.action_count=1};
+}
+#endif
 static void welcome(PlusVitaApp *app)
 {
+#if PLUS_VITA_PORTAL_LAB
+    app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_WELCOME,.title="VitaPlus Portal Protocol Lab",.subtitle="INTEROPERABILITY LAB",
+        .body="Local parser tests run automatically. Use your own PSN account and choose one eligible PS5 game. One live test per launch. Original account stays read-only.",
+        .hint="X Select / O Back",.actions={{PLUS_VITA_ACTION_RESTORE,"Use saved VitaPlus account (read only)",64,286,832,44},
+        {PLUS_VITA_ACTION_SETUP,"Sign in with QR code",64,336,832,44},{PLUS_VITA_ACTION_LAB_FINISH,"Finish and show log (offline only)",64,386,832,44},{PLUS_VITA_ACTION_EXIT,"Exit",64,436,832,44}},.action_count=4};
+    return;
+#endif
 	app->view = (PlusVitaAppView){
 		.screen = PLUS_VITA_APP_WELCOME,
 		.title = "VitaPlus",
@@ -477,7 +495,7 @@ PlusVitaApp *plus_vita_app_create(void)
 {
 	PlusVitaApp *app = calloc(1, sizeof(*app));
 	if(!app) return NULL;
-	app->remember = true;
+	app->remember = !PLUS_VITA_PORTAL_LAB;
 #if PLUS_VITA_ADAPTIVE_STREAM
 	app->theme_primary=PV_PRIMARY_DEFAULT;app->theme_secondary=PV_SECONDARY_DEFAULT;
 	app->stream_options=PV_OPT_DEFAULT;
@@ -587,10 +605,20 @@ static void setup_view(PlusVitaApp *app)
 	app->view.action_count++;
 	for(size_t i=0;i<app->view.action_count;i++){app->view.actions[i].y=210+(int)i*36;app->view.actions[i].height=32;}
 #endif
+#if PLUS_VITA_PORTAL_LAB
+    app->remember=false;
+    app->view.actions[0]=(PlusVitaAppButton){PLUS_VITA_ACTION_LAN_LOGIN,"Sign in with QR code",64,300,832,52};
+    app->view.actions[1]=(PlusVitaAppButton){PLUS_VITA_ACTION_RESTORE,"Use saved VitaPlus account",64,364,832,52};
+    app->view.actions[2]=(PlusVitaAppButton){PLUS_VITA_ACTION_LAB_FINISH,"Finish offline tests",64,428,832,52};
+    app->view.action_count=3;app->view.selected=0;
+#endif
 }
 
 static void account_error(PlusVitaApp *app, const char *message)
 {
+#if PLUS_VITA_PORTAL_LAB
+    app->saved=app->remember=false;lab_result(app,message);return;
+#endif
 	app->pending_operation = 0;
 	app->waiting_for = PLUS_VITA_EFFECT_NONE;
 	app->view = (PlusVitaAppView){
@@ -898,6 +926,9 @@ static void filter_catalogue(PlusVitaApp *app)
 {
 	app->matches_count = 0;
 	for(size_t i=0;i<app->catalogue_count;i++){
+#if PLUS_VITA_PORTAL_LAB
+        if(!app->catalogue[i].launch_id_valid||!plus_vita_cloud_identifier_valid(app->catalogue[i].ps5_stream_id))continue;
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 		if(pv_catalog_entry_matches(app->platform_filter,app->catalogue[i].ps2_classic?"PS2":app->catalogue[i].platform,app->catalogue[i].in_library) && title_matches(app->catalogue[i].name,app->search))
 #else
@@ -1226,7 +1257,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
     }
 	if(event.kind==PLUS_VITA_EVENT_STREAM_OPTIONS){app->stream_options=pv_options_sanitize(event.stream_options);return effect;}
 	if(event.kind==PLUS_VITA_EVENT_STREAM_SETTINGS) {
-		app->bitrate_kbps=pv_profile_cap(event.stream_profile);app->hud=event.stream_hud;app->region_mode=pv_region_mode(event.region_mode);app->ui_language=pv_language(event.ui_language);return effect;
+		app->bitrate_kbps=pv_profile_cap(event.stream_profile);app->hud=event.stream_hud;app->region_mode=pv_region_mode(event.region_mode);app->ui_language=PLUS_VITA_PORTAL_LAB?0:pv_language(event.ui_language);return effect;
 	}
 #endif
 	if(event.kind==PLUS_VITA_EVENT_CONTROLS_LOADED) {
@@ -1255,11 +1286,15 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	}
 	if(app->waiting_for==PLUS_VITA_EFFECT_SAVE_CONTROLS) return effect;
 	if(view->screen == PLUS_VITA_APP_CLOSED) return effect;
+#if PLUS_VITA_PORTAL_LAB
+    if(event.kind==PLUS_VITA_EVENT_LAB_REPORT){lab_result(app,event.data);return effect;}
+#endif
 	if(event.kind == PLUS_VITA_EVENT_START)
 	{
 		if(app->started) return effect;
 		app->started = true;
 		app->log_available = event.log_available;
+		if(PLUS_VITA_PORTAL_LAB){welcome(app);return effect;}
 		return operation(app, PLUS_VITA_EFFECT_LOAD_ACCOUNT, "Checking for a remembered account.", true);
 	}
 	if(event.kind == PLUS_VITA_EVENT_LOG_STATUS)
@@ -1286,6 +1321,9 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		app->pending_operation = 0;
 		app->waiting_for = PLUS_VITA_EFFECT_NONE;
 		if(playing) {
+#if PLUS_VITA_PORTAL_LAB
+            lab_result(app,"Live test interrupted.");return effect;
+#endif
 			stream_stopped_view(app);
 			view->body = event.status == PLUS_VITA_RESULT_SLEEP
 				? "Play ended for sleep. The old session cannot resume.\nSelect Play for a fresh cloud session when ready.\nCopy the log before restarting the app."
@@ -1330,6 +1368,13 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(navigate) event.kind = direction > 0 ? PLUS_VITA_EVENT_DOWN : PLUS_VITA_EVENT_UP;
 		else return effect;
 	}
+#if PLUS_VITA_PORTAL_LAB
+    if(view->screen==PLUS_VITA_APP_LAB_RESULT){
+        if(event.kind==PLUS_VITA_EVENT_ACTIVATE||event.kind==PLUS_VITA_EVENT_BACK){*view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};effect.kind=PLUS_VITA_EFFECT_EXIT;}
+        return effect;
+    }
+    if((event.kind==PLUS_VITA_EVENT_BACK)&&app->waiting_for==PLUS_VITA_EFFECT_PLAY){lab_result(app,"Live test cancelled.");return effect;}
+#endif
 	if(event.kind == PLUS_VITA_EVENT_IMPORT_READ
 		|| event.kind == PLUS_VITA_EVENT_AUTHORIZED || event.kind == PLUS_VITA_EVENT_ACCOUNT_LOADED
 		|| event.kind == PLUS_VITA_EVENT_ACCOUNT_SAVED || event.kind == PLUS_VITA_EVENT_ACCOUNT_DELETED
@@ -1344,6 +1389,15 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		}
 		if(event.kind == PLUS_VITA_EVENT_ACCOUNT_LOADED && app->waiting_for == PLUS_VITA_EFFECT_LOAD_ACCOUNT)
 		{
+#if PLUS_VITA_PORTAL_LAB
+            if(event.status!=PLUS_VITA_RESULT_OK||!parse_import(&app->credential,event.data,event.data_size,NULL)){
+                app->saved=app->remember=false;setup_view(app);
+                app->view.body="Saved account unavailable, locked or expired. Use QR sign-in. The original files were not changed.";
+                return effect;
+            }
+            app->saved=app->remember=false;
+            return operation(app,PLUS_VITA_EFFECT_AUTHORIZE,"Checking your saved sign-in and loading cloud games.",true);
+#endif
 #if PLUS_VITA_ACCOUNT_VAULT
 			app->vault_present=event.vault_present;app->vault_legacy=event.legacy_plain;app->vault_mode=event.vault_mode;
 			if(event.status==PLUS_VITA_RESULT_CANCELLED||event.status==PLUS_VITA_RESULT_VAULT_LOCKED){
@@ -1448,6 +1502,10 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		{
 			if(event.status != PLUS_VITA_RESULT_OK)
 			{
+#if PLUS_VITA_PORTAL_LAB
+                lab_result(app,"PSN sign-in or catalogue request failed. See report.");
+                return effect;
+#endif
 				app->retry_account = event.status != PLUS_VITA_RESULT_REJECTED;
 				if(event.status == PLUS_VITA_RESULT_REJECTED) return remove_saved(app, false, true);
 				if(event.status==PLUS_VITA_RESULT_NETWORK_ERROR&&event.auth_stage){
@@ -1498,8 +1556,11 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 				app->pending_operation = 0;
 				app->waiting_for = PLUS_VITA_EFFECT_NONE;
 				catalogue_view(app);
+#if PLUS_VITA_PORTAL_LAB
+                if(!app->matches_count){lab_result(app,"No eligible PS5 launch identifiers returned.");return effect;}
+#endif
 				app->retry_account = false;
-				if(app->remember && !app->saved) {
+				if(!PLUS_VITA_PORTAL_LAB && app->remember && !app->saved) {
 					app->storage_return = PLUS_VITA_APP_CATALOGUE;
 					return operation(app, PLUS_VITA_EFFECT_SAVE_ACCOUNT, "Saving your account on this Vita.", false);
 				}
@@ -1522,6 +1583,9 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	{
 		if(app->waiting_for!=PLUS_VITA_EFFECT_PLAY || !event.operation || event.operation!=app->pending_operation) return effect;
 		app->pending_operation=0; app->waiting_for=PLUS_VITA_EFFECT_NONE;
+#if PLUS_VITA_PORTAL_LAB
+        lab_result(app,"Live test finished. Saving report...");return effect;
+#endif
 		stream_diagnostic_text(app,event.stream_diagnostic);
 		if(event.status==PLUS_VITA_RESULT_REJECTED) return remove_saved(app, false, true);
 #if PLUS_VITA_ADAPTIVE_STREAM
@@ -1754,6 +1818,10 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	else if(event.kind == PLUS_VITA_EVENT_ACTIVATE && view->action_count)
 	{
 		PlusVitaAppAction action = view->actions[view->selected].id;
+#if PLUS_VITA_PORTAL_LAB
+        if(action==PLUS_VITA_ACTION_LAB_FINISH){lab_result(app,"Offline suite finished.");return effect;}
+        if(action==PLUS_VITA_ACTION_BACK&&app->waiting_for==PLUS_VITA_EFFECT_PLAY){lab_result(app,"Live test cancelled.");return effect;}
+#endif
 		if(action==PLUS_VITA_ACTION_CONTROL_LAYOUT || controls_screen(view->screen)) return edit_controls(app,action);
 #if PLUS_VITA_FONT_COMPARISON
 		if(action==PLUS_VITA_ACTION_FONT_COMPARISON || action==PLUS_VITA_ACTION_FONT_TOGGLE || action==PLUS_VITA_ACTION_FONT_SAMPLE) {
@@ -1809,12 +1877,18 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(action==PLUS_VITA_ACTION_PLAY && (view->screen==PLUS_VITA_APP_DETAILS
 			|| view->screen==PLUS_VITA_APP_STREAM_STOPPED || (PLUS_VITA_ADAPTIVE_STREAM && view->screen==PLUS_VITA_APP_CATALOGUE && view->detail && view->detail->launch_id_valid))) {
 			PlusVitaCatalogEntry game=*view->detail;
+#if PLUS_VITA_PORTAL_LAB
+            if(!game.launch_id_valid||!plus_vita_cloud_identifier_valid(game.ps5_stream_id)){lab_result(app,"No eligible PS5 identifier.");return effect;}
+#endif
 			if(view->screen==PLUS_VITA_APP_CATALOGUE&&(game.ps5_stream_id[0]||pv_cloud_enum_equal(game.platform,"PS5"))){detail_view(app,NULL);return effect;}
 			effect=operation(app,PLUS_VITA_EFFECT_PLAY,"Preparing a cloud session. Circle cancels.",true);
 			effect.game=game;effect.controls=app->controls;
 #if PLUS_VITA_PS5_EXPERIMENTAL
 			app->dc_count=app->dc_page=0;app->dc_notice=NULL;app->selected_dc[0]=0;app->auto_retry=false;
-			snprintf(effect.datacenter,sizeof(effect.datacenter),"%s",PLUS_VITA_DC_DISCOVER);
+			snprintf(effect.datacenter,sizeof(effect.datacenter),"%s",PLUS_VITA_PORTAL_LAB?"":"" PLUS_VITA_DC_DISCOVER);
+#if PLUS_VITA_PORTAL_LAB
+            effect.datacenter[0]=0; /* Auto is selected inside the adapter; no forced server. */
+#endif
 			effect.bitrate_kbps=app->bitrate_kbps ? app->bitrate_kbps : (PLUS_VITA_ADAPTIVE_STREAM ? 15000 : 8000);
 			effect.profile_kbps=effect.bitrate_kbps;effect.hud=app->hud;effect.stream_options=app->stream_options;
 #endif
@@ -1951,6 +2025,9 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		else if(action == PLUS_VITA_ACTION_SETUP)
 		{
 			app->welcome_selection = view->selected;
+#if PLUS_VITA_PORTAL_LAB
+            setup_view(app);return effect;
+#endif
 			app->pending_operation = ++app->next_operation;
 			*view = (PlusVitaAppView){
 				.screen = PLUS_VITA_APP_PREPARING,
