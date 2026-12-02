@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #ifndef PLUS_VITA_APP_H
 #define PLUS_VITA_APP_H
+#ifndef PLUS_VITA_PORTAL_LAB
+#define PLUS_VITA_PORTAL_LAB 0
+#endif
 #include <stddef.h>
 #include <stdint.h>
 #include "../platform/auth_probe.h"

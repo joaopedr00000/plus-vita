@@ -34,9 +34,9 @@ static inline PvLabLocal pv_lab_local(PvLabRecord record){
 typedef struct {PvLabLocal local;bool account_attempted,account_ok,online,allocated,video;int error;} PvLabRun;
 static inline void pv_lab_summary(char *out,size_t cap,PvLabRun r,PlusVitaStreamDiagnostic d,const char *path,bool saved){
     const char *result=r.video?"VIDEO OUTPUT CONFIRMED (short test)":r.allocated?"SESSION ALLOCATED - no video":d.authorized?"AUTHORIZED - allocation incomplete":d.http==401||d.http==403?"ACCESS REFUSED - no bypass attempted":r.online?"LIVE TEST INCOMPLETE":r.account_ok?"NO LIVE TEST / eligible title not selected":r.account_attempted?"SIGN-IN OR CATALOGUE FAILED":"OFFLINE ONLY";
-    snprintf(out,cap,"%s\nLocal checks: %u/%u passed, %u failed.\nPSN + catalogue: %s | Preflight HTTP %u\nOAuth callbacks: %u/2 | Auth inputs mask: %u\nLast phase: %u | HTTP: %u | Component: %u | Error: %d\nAllocation: %s | Video: %s\n%s\n%s\nCopy the log in VitaShell and attach it to the issue.",
+    snprintf(out,cap,"%s\nLocal checks: %u/%u passed, %u failed.\nPSN + catalogue: %s | Preflight HTTP %u\nOAuth callbacks: %u/2 | Auth inputs mask: %u\nFinal authorization: %s\nLast phase: %u | HTTP: %u | Component: %u | Error: %d\nAllocation: %s | Video: %s\n%s\n%s\nCopy the log in VitaShell and attach it to the issue.",
         result,r.local.passed,PV_LAB_CASES,r.local.failed,r.account_ok?"PASS":r.account_attempted?"FAILED / incomplete":"NOT RUN",d.preflight,
-        !!(d.oauth_mask&1u)+!!(d.oauth_mask&2u),d.auth_ready,d.phase,d.http,d.component,r.error,
+        !!(d.oauth_mask&1u)+!!(d.oauth_mask&2u),d.auth_ready,(d.authorized||r.allocated)?"PASS":(d.phase==6&&(d.http==401||d.http==403))?"REFUSED":"NOT CONFIRMED",d.phase,d.http,d.component,r.error,
         r.allocated?"PASS":"NOT CONFIRMED",r.video?"PASS":"NOT CONFIRMED",saved?"Log saved:":"Log incomplete / unavailable:",path&&*path?path:"(path unavailable)");
 }
 #endif

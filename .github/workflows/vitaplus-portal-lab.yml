@@ -65,6 +65,8 @@ jobs:
           for t in app-workflow app-controls app-recovery app-catalogue h264-config audio-queue deferred-log; do sh "tools/test-$t.sh"; done
           cc -std=c11 -O1 -Wall -Wextra -Werror -DPLUS_VITA_ADAPTIVE_STREAM=1 -DPLUS_VITA_PS5_EXPERIMENTAL=1 -DPLUS_VITA_LAN_LOGIN=1 -Ivita-client/src/app $(pkg-config --cflags json-c) vita-client/src/app/app.c vita-client/src/platform/control_layout.c vita-client/src/app/utf8.c vita-client/src/platform/credential.c vita-client/tests/test_ps5_discovery.c $(pkg-config --libs json-c) -o /tmp/ps5-discovery
           /tmp/ps5-discovery
+          cc -std=c11 -O1 -Wall -Wextra -Werror -DPLUS_VITA_PORTAL_LAB=1 -DPLUS_VITA_ACCOUNT_VAULT=1 -DPLUS_VITA_ADAPTIVE_STREAM=1 -DPLUS_VITA_PS5_EXPERIMENTAL=1 -DPLUS_VITA_LAN_LOGIN=1 -DPLUS_VITA_QR_PAIRING=1 -Ivita-client/src/app $(pkg-config --cflags json-c) vita-client/src/app/app.c vita-client/src/platform/control_layout.c vita-client/src/app/utf8.c vita-client/src/platform/credential.c vita-client/tests/test_portal_lab_app.c $(pkg-config --libs json-c) -o /tmp/portal-lab-app
+          /tmp/portal-lab-app
   vita:
     needs: host
     runs-on: ubuntu-latest

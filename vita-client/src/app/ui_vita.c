@@ -509,6 +509,7 @@ int plus_vita_app_run(void)
             plus_vita_diagnostic_event("lab.complete",1);
             plus_vita_diagnostic_ui_end();
             char summary[1024];pv_lab_summary(summary,sizeof(summary),lab,d,plus_vita_diagnostic_path(),plus_vita_diagnostic_persistence_ok());
+            if(!lab.online&&!lab.account_ok&&current.body&&strcmp(current.body,"Offline suite finished.")){size_t n=strlen(summary);if(n<sizeof(summary))snprintf(summary+n,sizeof(summary)-n,"\n%s",current.body);}
             plus_vita_ui_flow_event(&flow,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_LAB_REPORT,.data=summary},0);
             lab_finalized=true;flow.dirty=true;current=plus_vita_app_view(app);
         }
@@ -720,6 +721,9 @@ int plus_vita_app_run(void)
 						reported_play_stage=0;
 						plus_vita_diagnostic_stream_reset();
 						if(!network_ready || !curl_ready || !recovery_ready || !plus_vita_play_start(play,&effect)) {
+#if PLUS_VITA_PORTAL_LAB
+                            lab.error=(int)CHIAKI_ERR_NETWORK;
+#endif
 							plus_vita_diagnostic_event("allocation.complete",(int)CHIAKI_ERR_NETWORK);
 							plus_vita_ui_flow_event(&flow,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_PLAY_ENDED,
 								.operation=effect.operation,.status=!recovery_ready ? PLUS_VITA_RESULT_SERVICE_ERROR : PLUS_VITA_RESULT_NETWORK_ERROR,
@@ -745,6 +749,9 @@ int plus_vita_app_run(void)
 				else if((!storage_effect(effect.kind) && plus_vita_play_busy(play))
 					|| !plus_vita_account_start(storage_effect(effect.kind) ? storage : account, &effect))
 				{
+					#if PLUS_VITA_PORTAL_LAB
+                    if(effect.kind==PLUS_VITA_EFFECT_AUTHORIZE){lab.account_attempted=true;lab.error=(int)PLUS_VITA_RESULT_BUSY;}
+#endif
 					plus_vita_ui_flow_event(&flow, (PlusVitaAppEvent){
 						.kind = completion(effect.kind), .operation = effect.operation,
 						.status = storage_effect(effect.kind) ? PLUS_VITA_RESULT_STORAGE_ERROR : PLUS_VITA_RESULT_BUSY }, 0);

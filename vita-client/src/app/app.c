@@ -27,6 +27,7 @@ struct plus_vita_app_t {
 	PlusVitaAppView view;
 #if PLUS_VITA_PORTAL_LAB
     char lab_body[1024];
+    bool lab_report_ready;
 #endif
 	size_t welcome_selection;
 	uint64_t next_operation, pending_operation;
@@ -1287,7 +1288,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	if(app->waiting_for==PLUS_VITA_EFFECT_SAVE_CONTROLS) return effect;
 	if(view->screen == PLUS_VITA_APP_CLOSED) return effect;
 #if PLUS_VITA_PORTAL_LAB
-    if(event.kind==PLUS_VITA_EVENT_LAB_REPORT){lab_result(app,event.data);return effect;}
+    if(event.kind==PLUS_VITA_EVENT_LAB_REPORT){lab_result(app,event.data);app->lab_report_ready=true;return effect;}
 #endif
 	if(event.kind == PLUS_VITA_EVENT_START)
 	{
@@ -1370,7 +1371,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	}
 #if PLUS_VITA_PORTAL_LAB
     if(view->screen==PLUS_VITA_APP_LAB_RESULT){
-        if(event.kind==PLUS_VITA_EVENT_ACTIVATE||event.kind==PLUS_VITA_EVENT_BACK){*view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};effect.kind=PLUS_VITA_EFFECT_EXIT;}
+        if(app->lab_report_ready&&(event.kind==PLUS_VITA_EVENT_ACTIVATE||event.kind==PLUS_VITA_EVENT_BACK||event.kind==PLUS_VITA_EVENT_TOUCH)){*view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};effect.kind=PLUS_VITA_EFFECT_EXIT;}
         return effect;
     }
     if((event.kind==PLUS_VITA_EVENT_BACK)&&app->waiting_for==PLUS_VITA_EFFECT_PLAY){lab_result(app,"Live test cancelled.");return effect;}
@@ -1885,12 +1886,12 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			effect.game=game;effect.controls=app->controls;
 #if PLUS_VITA_PS5_EXPERIMENTAL
 			app->dc_count=app->dc_page=0;app->dc_notice=NULL;app->selected_dc[0]=0;app->auto_retry=false;
-			snprintf(effect.datacenter,sizeof(effect.datacenter),"%s",PLUS_VITA_PORTAL_LAB?"":"" PLUS_VITA_DC_DISCOVER);
-#if PLUS_VITA_PORTAL_LAB
-            effect.datacenter[0]=0; /* Auto is selected inside the adapter; no forced server. */
-#endif
+			snprintf(effect.datacenter,sizeof(effect.datacenter),"%s",PLUS_VITA_PORTAL_LAB?"":PLUS_VITA_DC_DISCOVER);
 			effect.bitrate_kbps=app->bitrate_kbps ? app->bitrate_kbps : (PLUS_VITA_ADAPTIVE_STREAM ? 15000 : 8000);
 			effect.profile_kbps=effect.bitrate_kbps;effect.hud=app->hud;effect.stream_options=app->stream_options;
+#if PLUS_VITA_PORTAL_LAB
+            effect.stream_options=PV_OPT_DEFAULT; /* fixed baseline; no identity sweep */
+#endif
 #endif
 			return effect;
 		}
