@@ -1,0 +1,93 @@
+name: VitaPlus HEVC 720p60 Focus Lab
+on:
+  push:
+    branches: ['lab/hevc-720p60-focus']
+    paths: ['laboratory/hevc-720p60-focus/**', '.github/workflows/vitaplus-hevc-720p60-focus.yml', 'laboratory/hevc4/affinity.h', 'laboratory/hevc5/generate.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hevc-focus-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libavcodec-dev libavutil-dev libswscale-dev
+      - name: Validate matrix and journal, generate deterministic fixtures, run host subset
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra laboratory/hevc-720p60-focus/test_matrix.c -o /tmp/test-matrix
+          /tmp/test-matrix
+          cc -std=c11 -O2 -Wall -Wextra laboratory/hevc-720p60-focus/test_journal.c -o /tmp/test-journal
+          /tmp/test-journal /tmp/focus-test.state
+          python3 laboratory/hevc-720p60-focus/generate.py /tmp/fixtures
+          cc -std=c11 -pthread -O2 -Wall -Wextra -Ivita-client/src/platform laboratory/hevc-720p60-focus/main.c $(pkg-config --cflags --libs libavcodec libavutil libswscale) -o /tmp/focus
+          /tmp/focus /tmp/fixtures > host.log
+          python3 - <<'PY'
+          from collections import defaultdict
+          rows=[]
+          ident={}
+          for l in open('host.log'):
+              if l.startswith('CASE_ID '): ident=dict(x.split('=',1) for x in l.split()[1:])
+              if l.startswith('CASE '): rows.append({**ident,**dict(x.split('=',1) for x in l.split()[1:])})
+          assert len(rows)==4, len(rows)
+          hashes=defaultdict(set)
+          for r in rows:
+              assert r['rc']=='0' and r['submitted']==r['decoded']==r['frames'],r
+              assert r['latency_samples']==r['frames'],r
+              assert int(r['queue_peak'])<=int(r['buffers']),r
+              assert int(r['cadence_samples'])==int(r['frames'])-1,r
+              assert int(r['arrival_samples'])==(int(r['frames']) if r['paced']=='1' else 0),r
+              if r['verify']=='1': hashes[r['fixture'],r['w'],r['h'],r['input_fps'],r['target_kbps']].add(r['checksum'])
+              if r['synthetic_load']=='1': assert int(r['load_ops'])>0,r
+          assert all(len(v)==1 for v in hashes.values()),hashes
+          PY
+          python3 laboratory/hevc-720p60-focus/analyze.py host.log > host-summary.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Focus-fixtures
+          path: /tmp/fixtures
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Focus-host-results
+          path: |
+            host.log
+            host-summary.txt
+  vita:
+    needs: host
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Focus-fixtures
+          path: build/fixtures
+      - name: Build dependencies
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test -f "$VITASDK/arm-vita-eabi/include/SDL2/SDL.h" || vdpm install sdl2
+          sh tools/build-vita-hevc.sh "$PWD/build/ffmpeg"
+      - name: Compile and package standalone VPK
+        run: |
+          cmake -S laboratory/hevc-720p60-focus -B build/focus -DCMAKE_BUILD_TYPE=Release -DFFMPEG_ROOT="$PWD/build/ffmpeg" -DFIXTURE_ROOT="$PWD/build/fixtures"
+          cmake --build build/focus --parallel 2
+          mkdir -p dist
+          cp build/focus/VitaPlus-HEVC-720p60-Focus.vpk dist/
+          cp laboratory/hevc-720p60-focus/README.md laboratory/hevc-720p60-focus/analyze.py dist/
+          cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
+          git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
+          git -C build/ffmpeg/ffmpeg-source archive --format=tar.gz --prefix=ffmpeg/ HEAD > dist/ffmpeg-source.tar.gz
+          cp build/ffmpeg/ffmpeg-source/COPYING.LGPLv2.1 build/ffmpeg/ffmpeg-source/COPYING.LGPLv3 dist/
+          (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VitaPlus-HEVC-720p60-Focus
+          path: dist/
+          if-no-files-found: error
