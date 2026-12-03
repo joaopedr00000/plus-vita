@@ -488,7 +488,7 @@ void plus_vita_diagnostic_event(const char *event, int code)
 		"stream.video.slice_guard_rejected",
 		"replay.begin","replay.complete","replay.input_validated","replay.decoder_ready",
 		"replay.drain_begin","recovery.wifi","recovery.sleep","app.start","app.stop",
-		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_rows","catalog.ps5_visible","catalog.ps5_browse_only","catalog.ps5_fetch_rc","video.request_height","video.target_fps","video.codec_hevc","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.key_header","allocation.config_key_source","allocation.preflight_http","allocation.oauth_location_source","allocation.oauth_callback","allocation.oauth_callback_reason","allocation.component","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes","lab.local_pass","lab.local_fail","lab.account","lab.allocation","lab.video","lab.complete"};
+		"attempt.begin","attempt.end","ui.stage","account.complete","auth.phase","https.phase","https.curl","catalog.phase","video.request_kbps","video.width","video.height","video.picture_width","video.picture_height","video.rx_kbps","video.server_target_raw","video.server_upstream_raw","catalog.ps5_rows","catalog.ps5_visible","catalog.ps5_browse_only","catalog.ps5_fetch_rc","video.request_height","video.target_fps","video.codec_hevc","catalog.ps5_candidates","catalog.ps5_accepted","catalog.ps5_invalid_id","catalog.ps5_result","allocation.client_mode","allocation.envelope_mode","allocation.key_updated","allocation.key_header","allocation.config_key_source","allocation.preflight_http","allocation.oauth_location_source","allocation.oauth_callback","allocation.oauth_callback_reason","allocation.component","allocation.auth_ready","stream.video.rejected","stream.video.profile_switch","stream.failure.transport","stream.failure.remote","stream.failure.decrypt","stream.failure.video","stream.failure.audio","stream.failure.decoder","stream.failure.idr_timeout","video.memory_user_kib","video.memory_cdram_kib","video.memory_phycont_kib","video.queue_bytes","video.assembly_bytes","lab.local_pass","lab.local_fail","lab.account","lab.allocation","lab.video","lab.complete","lab.server_clock","lab.response_shape","lab.challenge_present","lab.first_age_ms","lab.second_age_ms","lab.final_ms","lab.timeline_seen","lab.timeline_anomalies","lab.final_http","lab.final_reason","lab.final_component"};
 	if(!event) return;
 	for(unsigned i=0;i<sizeof(names)/sizeof(names[0]);i++)
 		if(strncmp(event,names[i],strlen(names[i])+1)==0) {
@@ -504,26 +504,56 @@ void plus_vita_diagnostic_event(const char *event, int code)
 			else if(!strcmp(names[i],"allocation.http")||!strcmp(names[i],"allocation.preflight_http")) code=code>=100 && code<=599 ? code : 0;
 			else if(!strcmp(names[i],"allocation.reason")) code=code>=0 && code<=21 ? code : 0;
 			else if(!strcmp(names[i],"https.curl")) code=code>=0&&code<=200?code:-1;
+            else if(!strcmp(names[i],"lab.first_age_ms")||!strcmp(names[i],"lab.second_age_ms")||!strcmp(names[i],"lab.final_ms"))code=code>=-1&&code<=3600000?code:-1;
+            else if(!strcmp(names[i],"lab.timeline_seen"))code=code>=0&&code<=31?code:0;
+            else if(!strcmp(names[i],"lab.final_http"))code=code>=100&&code<=599?code:0;
             else if(!strncmp(names[i],"video.",6))code=code>=0&&code<=100000000?code:-1;
             else if(!strncmp(names[i],"catalog.ps5_",12))code=code>=0&&code<=100000?code:-1;
 			else if(!strcmp(names[i],"auth.phase")||!strcmp(names[i],"https.phase")||!strcmp(names[i],"catalog.phase")) code=code>=0&&code<=20?code:-1;
 			else code=code>=-1 && code<=21 ? code : -1;
 			pthread_mutex_lock(&diagnostic_write_mutex);
-			if(!strcmp(names[i],"allocation.begin")) stream_diag=(PlusVitaStreamDiagnostic){0};
+			if(!strcmp(names[i],"allocation.begin")) {
+                stream_diag=(PlusVitaStreamDiagnostic){0};
+#if PLUS_VITA_PORTAL_LAB
+                pv_lab_observe(&stream_diag.timeline,PV_LAB_BEGIN,plus_vita_latency_now_us());
+#endif
+            }
             else if(!strcmp(names[i],"allocation.envelope_mode"))stream_diag.client_mode=(unsigned)code;
 #if PLUS_VITA_PORTAL_LAB
             else if(!strcmp(names[i],"allocation.preflight_http"))stream_diag.preflight=(unsigned)code;
-            else if(!strcmp(names[i],"allocation.oauth_callback") && code==1) {if(stream_diag.phase==4)stream_diag.oauth_mask|=1u;else if(stream_diag.phase==5)stream_diag.oauth_mask|=2u;}
-            else if(!strcmp(names[i],"allocation.auth_ready"))stream_diag.auth_ready=(unsigned)code;
-            else if(!strcmp(names[i],"allocation.component"))stream_diag.component=(unsigned)code;
+            else if(!strcmp(names[i],"allocation.oauth_callback") && code==1) {
+                if(stream_diag.phase==4){stream_diag.oauth_mask|=1u;pv_lab_observe(&stream_diag.timeline,PV_LAB_FIRST,plus_vita_latency_now_us());}
+                else if(stream_diag.phase==5){stream_diag.oauth_mask|=2u;pv_lab_observe(&stream_diag.timeline,PV_LAB_SECOND,plus_vita_latency_now_us());}
+                else stream_diag.timeline.anomalies|=4u;
+            }
+            else if(!strcmp(names[i],"allocation.auth_ready")){
+                stream_diag.auth_ready=(unsigned)code;
+                if(code==15)pv_lab_observe(&stream_diag.timeline,PV_LAB_READY,plus_vita_latency_now_us());
+            }
+            else if(!strcmp(names[i],"allocation.component")){
+                stream_diag.component=(unsigned)code;
+                if(stream_diag.phase==6)stream_diag.final_component=(unsigned)code;
+            }
+            else if(!strcmp(names[i],"lab.server_clock")&&stream_diag.phase==6)stream_diag.final_clock_class=(unsigned)code;
+            else if(!strcmp(names[i],"lab.response_shape")&&stream_diag.phase==6)stream_diag.final_response_shape=(unsigned)code;
+            else if(!strcmp(names[i],"lab.challenge_present")&&stream_diag.phase==6)stream_diag.final_challenge_present=(unsigned)code;
 #endif
 			else if(!strcmp(names[i],"allocation.phase")) {stream_diag.phase=(unsigned)code;stream_diag.http=0;stream_diag.reason=0;stream_diag.valid=true;}
 			else if(!strcmp(names[i],"allocation.http")) {stream_diag.http=(unsigned)code;stream_diag.reason=0;stream_diag.valid=true;
 #if PLUS_VITA_PORTAL_LAB
-                if(stream_diag.phase==6&&code==200)stream_diag.authorized=true;
+                if(stream_diag.phase==6){
+                    stream_diag.final_http=(unsigned)code;
+                    pv_lab_observe(&stream_diag.timeline,PV_LAB_FINAL,plus_vita_latency_now_us());
+                    if(code>=200&&code<300)stream_diag.authorized=true;
+                }
 #endif
             }
-			else if(!strcmp(names[i],"allocation.reason")) stream_diag.reason=(unsigned)code;
+			else if(!strcmp(names[i],"allocation.reason")) {
+                stream_diag.reason=(unsigned)code;
+#if PLUS_VITA_PORTAL_LAB
+                if(stream_diag.phase==6)stream_diag.final_reason=(unsigned)code;
+#endif
+            }
 			pthread_mutex_unlock(&diagnostic_write_mutex);
 			write_line("EVENT",names[i],code); return;
 		}

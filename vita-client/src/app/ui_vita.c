@@ -506,6 +506,14 @@ int plus_vita_app_run(void)
             plus_vita_diagnostic_event("lab.account",lab.account_ok?1:lab.account_attempted?2:0);
             plus_vita_diagnostic_event("lab.allocation",lab.allocated?1:lab.online?2:0);
             plus_vita_diagnostic_event("lab.video",lab.video?1:0);
+            plus_vita_diagnostic_event("lab.first_age_ms",pv_lab_callback_age(&d.timeline,0));
+            plus_vita_diagnostic_event("lab.second_age_ms",pv_lab_callback_age(&d.timeline,1));
+            plus_vita_diagnostic_event("lab.final_ms",pv_lab_final_ms(&d.timeline));
+            plus_vita_diagnostic_event("lab.timeline_seen",(int)d.timeline.seen);
+            plus_vita_diagnostic_event("lab.timeline_anomalies",(int)d.timeline.anomalies);
+            plus_vita_diagnostic_event("lab.final_http",(int)d.final_http);
+            plus_vita_diagnostic_event("lab.final_reason",(int)d.final_reason);
+            plus_vita_diagnostic_event("lab.final_component",(int)d.final_component);
             plus_vita_diagnostic_event("lab.complete",1);
             plus_vita_diagnostic_ui_end();
             char summary[1024];pv_lab_summary(summary,sizeof(summary),lab,d,plus_vita_diagnostic_path(),plus_vita_diagnostic_persistence_ok());

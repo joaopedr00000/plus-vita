@@ -287,9 +287,9 @@ if(PLUS_VITA_PORTAL_LAB)
   endif()
   set(VITA_APP_NAME "VitaPlus Portal Lab")
   set(VITA_TITLEID "PVPRTL001")
-  set(VITA_VERSION "00.01")
-  set(PLUS_VITA_PUBLIC_VERSION "portal-lab-0.1")
-  set(PLUS_VITA_DISPLAY_VERSION "Portal Lab 0.1")
+  set(VITA_VERSION "00.02")
+  set(PLUS_VITA_PUBLIC_VERSION "portal-lab-0.2")
+  set(PLUS_VITA_DISPLAY_VERSION "Portal Lab 0.2")
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
   set(VITA_APP_NAME "Plus-Vita PS3 Test")
@@ -977,7 +977,12 @@ string(REPLACE "${PV_HTTP_OLD}" "${PV_HTTP_NEW}" PLUS_VITA_GAIKAI_TEXT "${PLUS_V
 set(PV_COMPAT_OLD [=[#include "curl_http.h"]=])
 set(PV_COMPAT_NEW [=[#include "curl_http.h"
 #include "cloud_response.h"
-#include "diagnostic_log.h"]=])
+#include "diagnostic_log.h"
+#if PLUS_VITA_PORTAL_LAB
+#include "portal_lab_audit.h"
+#include <curl/curl.h>
+#include <time.h>
+#endif]=])
 string(FIND "${PLUS_VITA_GAIKAI_TEXT}" "${PV_COMPAT_OLD}" PV_POS)
 if(PV_POS EQUAL -1)
   message(FATAL_ERROR "Pylux response compatibility patch point 1 not found")
@@ -1012,6 +1017,22 @@ set(PV_COMPAT_OLD [=[	ChiakiErrorCode e = cc_http_perform(c->log, &req, resp_out
 set(PV_COMPAT_NEW [=[	ChiakiErrorCode e = cc_http_perform(c->log, &req, resp_out);
     if(resp_out->status_code>=100 && resp_out->status_code<=599)
         plus_vita_diagnostic_event("allocation.http",(int)resp_out->status_code);
+#if PLUS_VITA_PORTAL_LAB
+    /* Passive response metadata only. No request changes, no token inspection,
+     * no raw header/body persistence. Missing captured Date is UNKNOWN. */
+    if(c->pscloud){
+        char *date=vp_cloud_final_header(resp_out->headers,"Date");
+        time_t remote=date?curl_getdate(date,NULL):(time_t)-1;
+        free(date);
+        time_t local=time(NULL);
+        int clock_class=(remote==(time_t)-1||local==(time_t)-1)?0:pv_lab_clock_class(difftime(local,remote));
+        plus_vita_diagnostic_event("lab.server_clock",clock_class);
+        plus_vita_diagnostic_event("lab.response_shape",pv_lab_response_shape(resp_out->data));
+        char *challenge=vp_cloud_final_header(resp_out->headers,"WWW-Authenticate");
+        plus_vita_diagnostic_event("lab.challenge_present",challenge?1:0);
+        free(challenge);
+    }
+#endif
     if(resp_out->status_code>=400){
         char *ev = c->pscloud ? vp_cloud_final_header(resp_out->headers,"x-gaikai-event") : gk_header_value(resp_out->headers,"x-gaikai-event");
         unsigned code=vp_cloud_event(ev);

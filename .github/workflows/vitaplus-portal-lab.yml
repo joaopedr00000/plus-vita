@@ -1,4 +1,4 @@
-name: VitaPlus Portal Protocol Lab
+name: VitaPlus Portal Protocol Lab 0.2
 on:
   push:
     branches: ['lab/portal-protocol']
@@ -118,7 +118,7 @@ jobs:
         run: |
           cmake --build build/b9 --parallel 2
           mkdir -p dist
-          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-Portal-Protocol-Lab.vpk"
+          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-Portal-Protocol-Lab-0.2.vpk"
           cp laboratory/portal-protocol/README.md dist/
           cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
           git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
@@ -128,6 +128,6 @@ jobs:
           (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-Portal-Protocol-Lab
+          name: VitaPlus-Portal-Protocol-Lab-0.2
           path: dist/
           if-no-files-found: error

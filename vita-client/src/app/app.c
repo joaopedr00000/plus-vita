@@ -97,7 +97,7 @@ static void lab_result(PlusVitaApp *app,const char *message){
 static void welcome(PlusVitaApp *app)
 {
 #if PLUS_VITA_PORTAL_LAB
-    app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_WELCOME,.title="VitaPlus Portal Protocol Lab",.subtitle="INTEROPERABILITY LAB",
+    app->view=(PlusVitaAppView){.screen=PLUS_VITA_APP_WELCOME,.title="VitaPlus Portal Protocol Lab 0.2",.subtitle="INTEROPERABILITY LAB",
         .body="Local parser tests run automatically. Use your own PSN account and choose one eligible PS5 game. One live test per launch. Original account stays read-only.",
         .hint="X Select / O Back",.actions={{PLUS_VITA_ACTION_RESTORE,"Use saved VitaPlus account (read only)",64,286,832,44},
         {PLUS_VITA_ACTION_SETUP,"Sign in with QR code",64,336,832,44},{PLUS_VITA_ACTION_LAB_FINISH,"Finish and show log (offline only)",64,386,832,44},{PLUS_VITA_ACTION_EXIT,"Exit",64,436,832,44}},.action_count=4};
