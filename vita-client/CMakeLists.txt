@@ -1029,7 +1029,7 @@ set(PV_COMPAT_NEW [=[	ChiakiErrorCode e = cc_http_perform(c->log, &req, resp_out
         plus_vita_diagnostic_event("lab.server_clock",clock_class);
         plus_vita_diagnostic_event("lab.response_shape",pv_lab_response_shape(resp_out->data));
         char *challenge=vp_cloud_final_header(resp_out->headers,"WWW-Authenticate");
-        plus_vita_diagnostic_event("lab.challenge_present",challenge?1:0);
+        plus_vita_diagnostic_event("lab.challenge_present",challenge?2:resp_out->headers&&*resp_out->headers?1:0);
         free(challenge);
     }
 #endif

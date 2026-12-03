@@ -506,6 +506,7 @@ void plus_vita_diagnostic_event(const char *event, int code)
 			else if(!strcmp(names[i],"https.curl")) code=code>=0&&code<=200?code:-1;
             else if(!strcmp(names[i],"lab.first_age_ms")||!strcmp(names[i],"lab.second_age_ms")||!strcmp(names[i],"lab.final_ms"))code=code>=-1&&code<=3600000?code:-1;
             else if(!strcmp(names[i],"lab.timeline_seen"))code=code>=0&&code<=31?code:0;
+            else if(!strcmp(names[i],"lab.local_pass")||!strcmp(names[i],"lab.local_fail"))code=code>=1&&code<=24?code:0;
             else if(!strcmp(names[i],"lab.final_http"))code=code>=100&&code<=599?code:0;
             else if(!strncmp(names[i],"video.",6))code=code>=0&&code<=100000000?code:-1;
             else if(!strncmp(names[i],"catalog.ps5_",12))code=code>=0&&code<=100000?code:-1;
