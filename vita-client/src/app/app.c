@@ -82,6 +82,22 @@ struct plus_vita_app_t {
 	char update_body[768];
 };
 
+#if PLUS_VITA_REMOTEPLAY_BETA
+static void mode_select(PlusVitaApp *app)
+{
+    app->view=(PlusVitaAppView){
+        .screen=PLUS_VITA_APP_MODE_SELECT,
+        .title="VitaPlus", .subtitle="CHOOSE HOW TO PLAY",
+        .body="Select your streaming mode.",
+        .hint="Left stick  Move     X  Select     O  Back",
+        .actions={
+            {PLUS_VITA_ACTION_CLOUD_MODE,"Cloud Streaming",48,132,864,126},
+            {PLUS_VITA_ACTION_REMOTEPLAY,"Remote Play",48,274,864,126},
+            {PLUS_VITA_ACTION_EXIT,"Exit",48,432,864,48}
+        },.action_count=3
+    };
+}
+#endif
 static void welcome(PlusVitaApp *app)
 {
 	app->view = (PlusVitaAppView){
@@ -126,7 +142,7 @@ static void welcome(PlusVitaApp *app)
 #if PLUS_VITA_REMOTEPLAY_BETA
     size_t slot=app->view.action_count-1;
     app->view.actions[slot+1]=app->view.actions[slot];
-    app->view.actions[slot]=(PlusVitaAppButton){PLUS_VITA_ACTION_REMOTEPLAY,"Remote Play (PS4 / PS5)",64,0,500,38};
+    app->view.actions[slot]=(PlusVitaAppButton){PLUS_VITA_ACTION_CHANGE_MODE,"Change streaming mode",64,0,500,38};
     app->view.action_count++;
     for(size_t j=0;j<app->view.action_count;j++){
         app->view.actions[j].y=244+(int)j*42;
@@ -490,7 +506,11 @@ PlusVitaApp *plus_vita_app_create(void)
 	app->stream_options=PV_OPT_DEFAULT;
 #endif
 	plus_vita_control_layout_defaults(&app->controls);
+#if PLUS_VITA_REMOTEPLAY_BETA
+    mode_select(app);
+#else
 	welcome(app);
+#endif
 	return app;
 }
 
@@ -526,7 +546,7 @@ PlusVitaAppView plus_vita_app_view(const PlusVitaApp *app) {
 		size_t capacity=(size_t)((502-view.list_y+6)/view.row_step);
 		if(!capacity) capacity=1;
 		/* The diagnostic font comparison is a horizontal sample toolbar. */
-		if(view.screen==PLUS_VITA_APP_FONT_COMPARISON) capacity=view.action_count;
+		if(view.screen==PLUS_VITA_APP_FONT_COMPARISON || view.screen==PLUS_VITA_APP_MODE_SELECT) capacity=view.action_count;
 		view.list_count=capacity<view.list_total ? capacity : view.list_total;
 		list_viewport(view.list_total,view.list_count,view.focus,&view.list_first);
 		if(view.list_count<view.list_total) {
@@ -1262,7 +1282,12 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		if(app->started) return effect;
 		app->started = true;
 		app->log_available = event.log_available;
+#if PLUS_VITA_REMOTEPLAY_BETA
+        mode_select(app);
+        return effect;
+#else
 		return operation(app, PLUS_VITA_EFFECT_LOAD_ACCOUNT, "Checking for a remembered account.", true);
+#endif
 	}
 	if(event.kind == PLUS_VITA_EVENT_LOG_STATUS)
 	{
@@ -1703,6 +1728,18 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	}
 	else if(event.kind == PLUS_VITA_EVENT_BACK)
 	{
+#if PLUS_VITA_REMOTEPLAY_BETA
+        if(view->screen==PLUS_VITA_APP_MODE_SELECT){
+            *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
+            effect.kind=PLUS_VITA_EFFECT_EXIT;
+            return effect;
+        }
+        if(view->screen==PLUS_VITA_APP_WELCOME&&!view->operation){
+            *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
+            effect.kind=PLUS_VITA_EFFECT_MODE_SELECT;
+            return effect;
+        }
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 		if(view->screen==PLUS_VITA_APP_FILTER_DIALOG){catalogue_view(app);return effect;}
         if(view->screen==PLUS_VITA_APP_STREAM_OPTIONS){stream_settings_view(app);return effect;}
@@ -1748,6 +1785,17 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	else if(event.kind == PLUS_VITA_EVENT_ACTIVATE && view->action_count)
 	{
 		PlusVitaAppAction action = view->actions[view->selected].id;
+#if PLUS_VITA_REMOTEPLAY_BETA
+        if(view->screen==PLUS_VITA_APP_MODE_SELECT){
+            if(action==PLUS_VITA_ACTION_CLOUD_MODE)
+                return operation(app,PLUS_VITA_EFFECT_LOAD_ACCOUNT,"Checking for a remembered account.",true);
+            if(action==PLUS_VITA_ACTION_REMOTEPLAY||action==PLUS_VITA_ACTION_EXIT){
+                *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
+                effect.kind=action==PLUS_VITA_ACTION_REMOTEPLAY?PLUS_VITA_EFFECT_REMOTEPLAY:PLUS_VITA_EFFECT_EXIT;
+            }
+            return effect;
+        }
+#endif
 		if(action==PLUS_VITA_ACTION_CONTROL_LAYOUT || controls_screen(view->screen)) return edit_controls(app,action);
 #if PLUS_VITA_FONT_COMPARISON
 		if(action==PLUS_VITA_ACTION_FONT_COMPARISON || action==PLUS_VITA_ACTION_FONT_TOGGLE || action==PLUS_VITA_ACTION_FONT_SAMPLE) {
@@ -1974,9 +2022,9 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			else welcome(app);
 		}
 #if PLUS_VITA_REMOTEPLAY_BETA
-        else if(action==PLUS_VITA_ACTION_REMOTEPLAY&&view->screen==PLUS_VITA_APP_WELCOME&&!view->operation){
+        else if(action==PLUS_VITA_ACTION_CHANGE_MODE&&view->screen==PLUS_VITA_APP_WELCOME&&!view->operation){
             *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
-            effect.kind=PLUS_VITA_EFFECT_REMOTEPLAY;
+            effect.kind=PLUS_VITA_EFFECT_MODE_SELECT;
         }
 #endif
 		else if(action == PLUS_VITA_ACTION_EXIT)

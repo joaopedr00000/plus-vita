@@ -563,9 +563,59 @@ static void cloud_spinner(Canvas *d,int cx,int cy,unsigned phase)
         if(outer&&!inner)rectangle(d,cx+x,cy+y,1,1,MENU_WHITE);
     }
 }
+#if PLUS_VITA_REMOTEPLAY_BETA
+/* Native themed mode cards. No new assets or GPU allocations. */
+static void mode_icon(Canvas *d,int x,int y,bool cloud,uint32_t c)
+{
+    if(cloud){
+        /* cloud outline formed by union of lobes */
+        for(int dy=-28;dy<=26;dy++)for(int dx=-41;dx<=41;dx++){
+            int l=(dx+23)*(dx+23)+(dy-2)*(dy-2);
+            int m=dx*dx+(dy+9)*(dy+9);
+            int r=(dx-24)*(dx-24)+dy*dy;
+            bool outer=l<=289||m<=484||r<=324||(dx>=-24&&dx<=24&&dy>=0&&dy<=22);
+            bool inner=l<=196||m<=361||r<=225||(dx>=-24&&dx<=24&&dy>=0&&dy<=18);
+            if(outer&&!inner)rectangle(d,x+dx,y+dy,1,1,c);
+        }
+    }else{
+        /* Controller outline and controls, procedural native shapes. */
+        outline(d,x-39,y-25,78,50,14,c,RGB(24,25,29),RGB(24,25,29));
+        line(d,x-28,y+18,x-34,y+29,4,c);line(d,x+28,y+18,x+34,y+29,4,c);
+        rectangle(d,x-27,y-3,21,5,c);rectangle(d,x-19,y-11,5,21,c);
+        ring(d,x+21,y-9,3,2,c);ring(d,x+12,y,3,2,c);
+        ring(d,x+30,y,3,2,c);ring(d,x+21,y+9,3,2,c);
+    }
+}
+static void mode_paint(Canvas *d,const PlusVitaAppView *v)
+{
+    bool pt=v->ui_language==2;
+    uint32_t accent=readable(d,MENU_ACCENT);
+    text(d,pt?"Escolha como jogar":"Choose how to play",48,78,TEXT_TITLE,864,42,false,MENU_WHITE);
+    for(size_t i=0;i<2;i++){
+        const PlusVitaAppButton *b=&v->actions[i];
+        bool focus=v->selected==i,pressed=v->touch_pressed&&v->pressed_index==i;
+        uint32_t border=focus||pressed?accent:RGB(82,83,88);
+        outline(d,b->x,b->y,b->width,b->height,12,border,focus?mix(RGB(30,31,36),accent,32):RGB(29,30,34),RGB(16,17,20));
+        if(focus||pressed)rounded(d,b->x+8,b->y+18,5,b->height-36,accent);
+        outline(d,b->x+24,b->y+18,94,90,12,RGB(76,78,84),RGB(25,26,30),RGB(17,18,21));
+        mode_icon(d,b->x+71,b->y+63,i==0,focus?accent:MENU_WHITE);
+        text(d,i==0?"Cloud Streaming":"Remote Play",b->x+142,b->y+14,TEXT_TITLE,660,42,false,MENU_WHITE);
+        const char *desc=i==0?(pt?"Jogue pela nuvem com sua conta PlayStation.":"Stream cloud games with your PlayStation account."):(pt?"Conecte-se ao seu PS4 ou PS5 na rede local.":"Connect to your PS4 or PS5 on your local network.");
+        const char *note=i==0?(pt?"Login somente neste modo.":"Sign-in is required only in this mode."):(pt?"Descoberta e pareamento do console.":"Console discovery and pairing.");
+        text(d,desc,b->x+142,b->y+56,TEXT_COMPACT,652,32,false,MENU_BODY);
+        text(d,note,b->x+142,b->y+88,TEXT_HINT,652,26,false,MENU_MUTED);
+        line(d,b->x+b->width-36,b->y+54,b->x+b->width-27,b->y+63,2,border);
+        line(d,b->x+b->width-27,b->y+63,b->x+b->width-36,b->y+72,2,border);
+    }
+    menu_card(d,v,2);
+}
+#endif
 static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)
 {
     menu_chrome(d,v);
+#if PLUS_VITA_REMOTEPLAY_BETA
+    if(v->screen==PLUS_VITA_APP_MODE_SELECT){mode_paint(d,v);return;}
+#endif
     if(v->screen==PLUS_VITA_APP_FILTER_DIALOG){
         outline(d,242,80,476,408,12,RGB(115,115,120),RGB(30,30,33),RGB(14,14,16));
         text(d,localized(d,"Filter"),270,96,TEXT_TITLE,420,38,false,readable(d,MENU_ACCENT));

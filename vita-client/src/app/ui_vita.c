@@ -845,9 +845,9 @@ int plus_vita_app_run(void)
 #endif
 	plus_vita_diagnostic_ui_end();
 #if PLUS_VITA_REMOTEPLAY_BETA
-    if(flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY){
+    if(flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY||flow.pending.kind==PLUS_VITA_EFFECT_MODE_SELECT){
         if(!account_closed||!storage_closed||!play_closed||!covers_closed||!display_closed)return 1;
-        return 73;
+        return flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY?73:74;
     }
 #endif
 	/* On failed scanout restoration leave its buffers alive until process exit. */
