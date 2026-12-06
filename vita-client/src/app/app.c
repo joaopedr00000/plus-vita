@@ -93,8 +93,9 @@ static void mode_select(PlusVitaApp *app)
         .actions={
             {PLUS_VITA_ACTION_CLOUD_MODE,"Cloud Streaming",48,132,864,126},
             {PLUS_VITA_ACTION_REMOTEPLAY,"Remote Play",48,274,864,126},
-            {PLUS_VITA_ACTION_EXIT,"Exit",48,432,864,48}
-        },.action_count=3
+            {PLUS_VITA_ACTION_LANGUAGE,pv_locale_names[pv_language(app->ui_language)],48,432,608,48},
+            {PLUS_VITA_ACTION_EXIT,"Exit",672,432,240,48}
+        },.action_count=4
     };
 }
 #endif
@@ -968,6 +969,9 @@ static void catalogue_view(PlusVitaApp *app)
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_PLATFORM_FILTER,app->filter_button,343,62,480,32};
 	if(v.detail)v.actions[v.action_count++]=(PlusVitaAppButton){v.detail->launch_id_valid?PLUS_VITA_ACTION_PLAY:PLUS_VITA_ACTION_DISABLED,
 		v.detail->launch_id_valid?((v.detail->ps5_stream_id[0]||pv_catalog_platform(v.detail->platform)==3)?"Experimental test":"Play"):"Play unavailable",672,386,264,46};
+	#if PLUS_VITA_REMOTEPLAY_BETA
+    v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_CHANGE_MODE,"Change streaming mode",672,443,264,44};
+#endif
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_BACK,"Back",866,500,80,36};
 	app->view=v;
 #else
@@ -1787,6 +1791,10 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		PlusVitaAppAction action = view->actions[view->selected].id;
 #if PLUS_VITA_REMOTEPLAY_BETA
         if(view->screen==PLUS_VITA_APP_MODE_SELECT){
+            if(action==PLUS_VITA_ACTION_LANGUAGE){
+                app->ui_language=(pv_language(app->ui_language)+1)%PV_LANG_COUNT;
+                mode_select(app);app->view.selected=2;return effect;
+            }
             if(action==PLUS_VITA_ACTION_CLOUD_MODE)
                 return operation(app,PLUS_VITA_EFFECT_LOAD_ACCOUNT,"Checking for a remembered account.",true);
             if(action==PLUS_VITA_ACTION_REMOTEPLAY||action==PLUS_VITA_ACTION_EXIT){
@@ -2022,7 +2030,7 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			else welcome(app);
 		}
 #if PLUS_VITA_REMOTEPLAY_BETA
-        else if(action==PLUS_VITA_ACTION_CHANGE_MODE&&view->screen==PLUS_VITA_APP_WELCOME&&!view->operation){
+        else if(action==PLUS_VITA_ACTION_CHANGE_MODE&&(view->screen==PLUS_VITA_APP_WELCOME||view->screen==PLUS_VITA_APP_CATALOGUE)&&!view->operation){
             *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
             effect.kind=PLUS_VITA_EFFECT_MODE_SELECT;
         }

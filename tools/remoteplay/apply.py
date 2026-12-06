@@ -131,4 +131,69 @@ edit("vita/src/main.c","      sceKernelExitProcess(err);",'''      pv_boot_trace
       /* Keep the UI available for manual IP entry and discovery retry. */''')
 edit("vita/src/main.c",'  LOGD("Starting to draw UI");','  pv_boot_trace("ui.enter",0);\n  LOGD("Starting to draw UI");')
 edit("vita/src/main.c","  config_writer_flush();","  stop_discovery();\n  config_writer_flush();")
+# Shared locale catalogue and selected locale, read-only on engine entry.
+import shutil
+source=pathlib.Path(__file__).resolve().parents[2]/"vita-client/src/app"
+shutil.copyfile(source/"remoteplay_text.h",root/"vita/include/ui/remoteplay_text.h")
+shutil.copyfile(source/"i18n.h",root/"vita/include/ui/pv_i18n.h")
+edit("vita/src/ui/ui_text.c",'#include "ui/ui_theme.h"', '''#include "ui/ui_theme.h"
+#include "ui/pv_i18n.h"
+#include <stdio.h>
+static unsigned pv_ui_language(void){
+  static unsigned lang=0;static bool loaded=false;
+  if(!loaded){
+    FILE *f=fopen("ux0:data/VitaPlusRemoteBeta/Settings/stream.cfg","rb");
+    if(f){unsigned p,h,r,l;if(fscanf(f,"%u %u %u %u",&p,&h,&r,&l)==4&&l<PV_LANG_COUNT)lang=l;fclose(f);}
+    loaded=true;
+  }
+  return lang;
+}
+static const char *pv_ui_text(const char *s){return pv_translate(pv_ui_language(),s);}''')
+edit("vita/src/ui/ui_text.c",'(unsigned int)UI_FACE_TABLE[face].pt_size, s));','(unsigned int)UI_FACE_TABLE[face].pt_size, pv_ui_text(s)));')
+edit("vita/src/ui/ui_text.c",'(unsigned int)UI_FACE_TABLE[face].pt_size, s);','(unsigned int)UI_FACE_TABLE[face].pt_size, pv_ui_text(s));')
+# A visible, tappable Circle hint on the normal Remote Play home, not in popups.
+edit("vita/src/ui/ui_home.c",'static bool popup_open(void) {','bool pv_remote_return_requested=false;\nstatic bool popup_open(void) {')
+edit("vita/src/ui/ui_home.c",'''  out[n++] =
+      (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_CATEGORY, .low_priority = true};''','''  if(n<UI_HINT_MAX_ITEMS)
+    out[n++] = (UiHintItem){.action=UI_BTN_CANCEL,.label="Change streaming mode"};
+  if(n<UI_HINT_MAX_ITEMS)out[n++] =
+      (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_CATEGORY, .low_priority = true};''')
+edit("vita/src/ui/ui_home.c","  if (pair_row_just_above()) {","  if (n<UI_HINT_MAX_ITEMS && pair_row_just_above()) {")
+edit("vita/src/ui/ui_home.c",'''  if (ui_category_bar_input(&s_bar, in) == UI_EVENT_MOVED) {''','''  if(in->pressed & UI_BTN_CANCEL){
+    pv_remote_return_requested=true;
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  if (ui_category_bar_input(&s_bar, in) == UI_EVENT_MOVED) {''')
+edit("vita/src/ui.c",'#include "ui/ui_home.h"','#include "ui/ui_home.h"\nextern bool pv_remote_return_requested;')
+edit("vita/src/ui.c",'''      UI_WORK_NOTE("popup_freeze", freeze_start_us);
+    } else {''','''      UI_WORK_NOTE("popup_freeze", freeze_start_us);
+      if(pv_remote_return_requested){
+        pv_remote_return_requested=false;
+        if(screen==UI_SCREEN_TYPE_MAIN&&!context.stream.session_init&&
+           !context.stream.is_streaming&&!context.stream.session_finalize_pending&&
+           !context.stream.recovery_active&&!ui_state_connection_thread_active())
+          return;
+      }
+    } else {''')
+# GreenVita-inspired bounded pressure. Do not make every profile aggressive.
+edit("vita/src/audio.c",'''  size_t bound =
+      (size_t)(AUDIO_CATCHUP_BOUND_MS * (uint64_t)rate / (AUDIO_MS_PER_SECOND * frame_size));''','''  unsigned ms=context.config.latency_mode<=VITA_LATENCY_MODE_LOW?60:
+      context.config.latency_mode==VITA_LATENCY_MODE_BALANCED?80:100;
+  size_t bound =
+      (size_t)(ms * (uint64_t)rate / (AUDIO_MS_PER_SECOND * frame_size));''')
+edit("vita/src/audio.c",'''  size_t cushion_frames =
+      (size_t)(AUDIO_REFILL_CUSHION_MS * (uint64_t)rate / (AUDIO_MS_PER_SECOND * frame_size));''','''  unsigned cushion_ms=context.config.latency_mode<=VITA_LATENCY_MODE_LOW?15:
+      context.config.latency_mode==VITA_LATENCY_MODE_BALANCED?20:30;
+  size_t cushion_frames =
+      (size_t)(cushion_ms * (uint64_t)rate / (AUDIO_MS_PER_SECOND * frame_size));''')
+edit("vita/src/video.c","    chiaki_cond_timedwait(&decode_q_cond, &decode_q_mtx, 10);","    unsigned wait_ms=context.config.latency_mode<=VITA_LATENCY_MODE_LOW?4:10;\n    chiaki_cond_timedwait(&decode_q_cond, &decode_q_mtx, wait_ms);")
+edit("vita/src/video.c",'''    decode_queue_drops++;
+    return 0;
+  }
+
+  /* PIPE/SPS''','''    decode_queue_drops++;
+    return 1; /* Request reference recovery upstream, not silent success. */
+  }
+
+  /* PIPE/SPS''')
 print("Pinned local Remote Play patch applied")

@@ -2,6 +2,7 @@
 #ifndef PLUS_VITA_I18N_H
 #define PLUS_VITA_I18N_H
 #include <string.h>
+#include "remoteplay_text.h"
 #define PV_LANG_COUNT 19u
 #define PV_TEXT_COUNT 58u
 static const char *const pv_locale_names[PV_LANG_COUNT]={"en-US - English (US)","en-GB - English (UK)","pt-BR - Português (Brasil)","pt-PT - Português (Portugal)","es-ES - Español (España)","es-MX - Español (México)","de-DE - Deutsch","fr-FR - Français","it-IT - Italiano","nl-NL - Nederlands","pl-PL - Polski","sv-SE - Svenska","tr-TR - Türkçe","ru-RU - Русский","ja-JP - 日本語","ko-KR - 한국어","zh-CN - 简体中文","zh-TW - 繁體中文","ar-SA - العربية"};
@@ -514,6 +515,6 @@ static inline const char *pv_translate(unsigned lang,const char *s){
     if(!v)v=pv_lookup(s,len,pv_manual_restart[0],pv_manual_restart[lang],2);
     if(!v&&lang<6)v=pv_lookup(s,len,pv_handoff_text[0],pv_handoff_text[lang],2);
     if(!v&&lang<6)v=pv_lookup(s,len,pv_beta_library[0],pv_beta_library[lang],8);
-    return v?v:s;
+    return v?v:pv_rp_translate(lang,s);
 }
 #endif

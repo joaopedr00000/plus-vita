@@ -22,7 +22,7 @@ def identity(z):
 with zipfile.ZipFile(sys.argv[1]) as cloud,zipfile.ZipFile(sys.argv[2]) as rp:
     c=entries(cloud);r=entries(rp)
     assert identity(cloud)[b"TITLE_ID"]==b"VTRP00001"
-    assert identity(cloud)[b"APP_VER"]==b"00.03"
+    assert identity(cloud)[b"APP_VER"]==b"00.04"
     assert identity(rp)[b"TITLE_ID"]==b"VRPS50001"
     assert "eboot.bin" in c and "eboot.bin" in r
     assert "assets/psn-ca-bundle.pem" in r

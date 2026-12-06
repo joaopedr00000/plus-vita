@@ -905,6 +905,7 @@ int plus_vita_app_run(void)
 #if PLUS_VITA_REMOTEPLAY_BETA
     if(switch_kind==PLUS_VITA_EFFECT_REMOTEPLAY||switch_kind==PLUS_VITA_EFFECT_MODE_SELECT){
         PlusVitaAppView switch_view=plus_vita_app_view(app);
+        stream_prefs_save(switch_view.stream_profile,switch_view.stream_hud,switch_view.region_mode,switch_view.ui_language);
         bool closed=account_closed&&storage_closed&&play_closed&&covers_closed;
         rp_trace("workers.closed",(account_closed?1:0)|(storage_closed?2:0)|(play_closed?4:0)|(covers_closed?8:0));
         plus_vita_app_destroy(app);
