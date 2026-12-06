@@ -234,9 +234,9 @@ if(PLUS_VITA_REMOTEPLAY_BETA)
   endif()
   set(VITA_TITLEID "VTRP00001")
   set(VITA_APP_NAME "VitaPlus Remote Play Beta")
-  set(VITA_VERSION "00.05")
-  set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-rp-beta.5")
-  set(PLUS_VITA_DISPLAY_VERSION "0.0.7 RP Beta 5")
+  set(VITA_VERSION "00.06")
+  set(PLUS_VITA_PUBLIC_VERSION "v0.0.7-rp-beta.6")
+  set(PLUS_VITA_DISPLAY_VERSION "0.0.7 RP Beta 6")
   add_compile_definitions(PLUS_VITA_REMOTEPLAY_BETA=1)
 endif()
 if(PLUS_VITA_PS3_STARTUP_SAMPLE)
@@ -1588,6 +1588,7 @@ elseif(PLUS_VITA_CURL_SSL_LIBRARY AND PLUS_VITA_CURL_CRYPTO_LIBRARY)
 endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+    m
 	plus_vita_jerasure
 	opus
 	SceAudio_stub

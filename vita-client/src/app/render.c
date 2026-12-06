@@ -6,6 +6,10 @@
 #include "../platform/adaptive_stream.h"
 #include "theme.h"
 #include "custom_theme.h"
+#if PLUS_VITA_REMOTEPLAY_BETA
+#include "tabler_masks.h"
+#include "rp_waves.h"
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 #include "i18n.h"
 #include "catalog_filter.h"
@@ -39,7 +43,7 @@ typedef enum {
 	TEXT_MICRO=14, TEXT_HINT=16, TEXT_COMPACT=18, TEXT_BODY=20,
 	TEXT_CONTROL=22, TEXT_BRAND=24, TEXT_TITLE=26, TEXT_HEADING=36
 } TextRole;
-typedef struct { uint32_t *pixels; int pitch; PlusVitaFont *font; unsigned language; bool custom; uint32_t primary,secondary; } Canvas;
+typedef struct { uint32_t *pixels; int pitch; PlusVitaFont *font; unsigned language; bool custom; uint32_t primary,secondary; uint32_t background_ms; } Canvas;
 static const char *localized(Canvas *d,const char *s){
 #if PLUS_VITA_ADAPTIVE_STREAM
 	return pv_translate(d->language,s);
@@ -199,9 +203,99 @@ static void theme_header(Canvas *d,const PlusVitaAppView *v)
     library_logo(d,v->library_logo);
     text(d,"VitaPlus",99,11,TEXT_TITLE,127,39,false,MENU_WHITE);
 }
+#if PLUS_VITA_REMOTEPLAY_BETA
+/* Static 48x48 coverage masks, theme tint at draw time. No font, SVG parser,
+ * heap allocation or texture upload in the menu. */
+static unsigned icon_coverage(char c){return c>='a'?(unsigned)(c-'a'+10):(unsigned)(c-'0');}
+static void tabler_icon(Canvas *d,PvIcon id,int x,int y,int size,uint32_t ink){
+    if(id>=PV_ICON_COUNT||size<=0)return;
+    const char *mask=pv_icon_mask[id];
+    for(int dy=0;dy<size;dy++){
+        int py=y+dy;if(py<0||py>=HEIGHT)continue;
+        unsigned fy=(unsigned)dy*(PV_ICON_SIZE-1)*256u/(unsigned)(size>1?size-1:1),sy=fy>>8,ty=fy&255u;
+        unsigned sy1=sy+(sy+1<PV_ICON_SIZE);
+        for(int dx=0;dx<size;dx++){
+            int px=x+dx;if(px<0||px>=WIDTH)continue;
+            unsigned fx=(unsigned)dx*(PV_ICON_SIZE-1)*256u/(unsigned)(size>1?size-1:1),sx=fx>>8,tx=fx&255u;
+            unsigned sx1=sx+(sx+1<PV_ICON_SIZE);
+            unsigned a=icon_coverage(mask[sy*PV_ICON_SIZE+sx])*(256u-tx)+icon_coverage(mask[sy*PV_ICON_SIZE+sx1])*tx;
+            unsigned b=icon_coverage(mask[sy1*PV_ICON_SIZE+sx])*(256u-tx)+icon_coverage(mask[sy1*PV_ICON_SIZE+sx1])*tx;
+            unsigned alpha=(a*(256u-ty)+b*ty+32768u)/65536u*17u;
+            if(alpha){uint32_t *p=d->pixels+py*d->pitch+px;*p=alpha==255?ink:mix(*p,ink,alpha);}
+        }
+    }
+}
+static PvIcon action_icon(PlusVitaAppAction a){
+    switch(a){
+    case PLUS_VITA_ACTION_CLOUD_MODE:case PLUS_VITA_ACTION_CATALOGUE:case PLUS_VITA_ACTION_STREAM_SETTINGS:return PV_ICON_CLOUD;
+    case PLUS_VITA_ACTION_REMOTEPLAY:case PLUS_VITA_ACTION_CONTROLS:case PLUS_VITA_ACTION_CONTROL_LAYOUT:return PV_ICON_DEVICE_GAMEPAD_2;
+    case PLUS_VITA_ACTION_SETTINGS:case PLUS_VITA_ACTION_STREAM_OPTIONS:return PV_ICON_SETTINGS;
+    case PLUS_VITA_ACTION_ACCOUNT:case PLUS_VITA_ACTION_SETUP:case PLUS_VITA_ACTION_RESTORE:case PLUS_VITA_ACTION_SONY_LOGIN:return PV_ICON_USER;
+    case PLUS_VITA_ACTION_EXIT:return PV_ICON_LOGOUT;
+    case PLUS_VITA_ACTION_CHANGE_MODE:return PV_ICON_SWITCH_HORIZONTAL;
+    case PLUS_VITA_ACTION_LANGUAGE:return PV_ICON_LANGUAGE;
+    case PLUS_VITA_ACTION_REGION:return PV_ICON_WIFI;
+    case PLUS_VITA_ACTION_SECURITY:return PV_ICON_LOCK;
+    case PLUS_VITA_ACTION_THEME:return PV_ICON_PALETTE;
+    case PLUS_VITA_ACTION_UPDATES:case PLUS_VITA_ACTION_UPDATE_DOWNLOAD:return PV_ICON_DOWNLOAD;
+    case PLUS_VITA_ACTION_ABOUT:case PLUS_VITA_ACTION_REPORTING:return PV_ICON_INFO_CIRCLE;
+    case PLUS_VITA_ACTION_BACK:return PV_ICON_ARROW_LEFT;
+    case PLUS_VITA_ACTION_SEARCH:return PV_ICON_SEARCH;
+    case PLUS_VITA_ACTION_CLEAR_SEARCH:return PV_ICON_X;
+    default:return PV_ICON_COUNT;
+    }
+}
+/* Blend a short clipped strip into the existing A8B8G8R8 framebuffer. */
+static void wave_blend(Canvas *d,int x,int y,int w,int h,uint32_t c,unsigned a){
+    if(!a||w<=0||h<=0)return;
+    int x1=x+w,y1=y+h;if(x<0)x=0;if(y<65)y=65;
+    if(x1>WIDTH)x1=WIDTH;if(y1>497)y1=497;
+    /* Exact alpha blend in packed pairs of color lanes. */
+    unsigned rb=c&0x00ff00ffu,g=(c>>8)&255u,ia=256u-a;
+    for(int yy=y;yy<y1;yy++){
+        uint32_t *p=d->pixels+yy*d->pitch;
+        for(int xx=x;xx<x1;xx++){
+            uint32_t old=p[xx];
+            unsigned br=(((old&0x00ff00ffu)*ia+rb*a)>>8)&0x00ff00ffu;
+            unsigned gg=((((old>>8)&255u)*ia+g*a)>>8)<<8;
+            p[xx]=0xff000000u|br|gg;
+        }
+    }
+}
+/* Port the original RPS5 five ribbons (same geometry, thickness, speed,
+ * fade and dust) with software strip interpolation. No GXM state or blur
+ * render targets. Static stack geometry (~1.7 KiB per ribbon). */
+static void rps5_waves(Canvas *d){
+    float ms=(float)d->background_ms;
+    uint32_t colors[]={secondary(d,RGB(185,137,44)),primary(d,RGB(255,207,64)),secondary(d,RGB(160,120,42))};
+    for(unsigned i=0;i<PV_WAVE_COUNT;i++){
+        PvWaveSample col[PV_WAVE_COLS];
+        for(unsigned j=0;j<PV_WAVE_COLS;j++)col[j]=pv_wave_sample(i,-30.0f+(float)j*PV_WAVE_STEP,ms);
+        /* 2-pixel strips sample the original 15 px geometry linearly.
+         * Draw the translucent fill and then its thin highlight. */
+        for(int x=0;x<WIDTH;x+=2){
+            int j=(x+30)/PV_WAVE_STEP;float k=(float)((x+30)%PV_WAVE_STEP)/PV_WAVE_STEP;
+            PvWaveSample a=col[j],b=col[j+1];
+            float yc=a.center+(b.center-a.center)*k,th=a.thickness+(b.thickness-a.thickness)*k;
+            float mid=a.highlight+(b.highlight-a.highlight)*k;
+            unsigned alpha=(unsigned)((a.alpha+(b.alpha-a.alpha)*k)*255.0f);
+            int top=(int)(yc-th*.5f),bottom=(int)(yc+th*.5f);
+            wave_blend(d,x,top,2,bottom-top,colors[i%3],alpha);
+            wave_blend(d,x,(int)(mid-a.line_width*.5f),2,(int)(a.line_width+.5f),MENU_WHITE,(unsigned)(a.line_alpha*pv_wave_fade((float)x)*255.0f));
+        }
+    }
+    for(unsigned i=0;i<PV_WAVE_DUST;i++){
+        PvWaveDust p=pv_wave_dust(i,ms);int n=p.radius>=1.0f?2:1;
+        wave_blend(d,(int)p.x,(int)p.y,n,n,MENU_WHITE,(unsigned)(p.alpha*255.0f));
+    }
+}
+#endif
 static void library_background(Canvas *d)
 {
 	for(int y=0;y<HEIGHT;y++)rectangle(d,0,y,WIDTH,1,RGB(12+y*6/544,12+y*6/544,14+y*6/544));
+#if PLUS_VITA_REMOTEPLAY_BETA
+    rps5_waves(d);
+#else
 	/* Two layered gold ribbons: precomputed integer curves, no texture I/O. */
 	for(int x=397;x<960;x++){
 		int delta=x-755;
@@ -215,12 +309,16 @@ static void library_background(Canvas *d)
 		rectangle(d,x,upper,1,1,secondary(d,RGB(186,148,66)));
 		rectangle(d,x,lower,1,1,secondary(d,RGB(163,127,53)));
 	}
+#endif
 	rectangle(d,0,497,960,47,RGB(10,10,12));
 }
 static void library_status(Canvas *d,const PlusVitaAppView *v)
 {
 	uint32_t ink=v->network_connected?MENU_WHITE:MENU_MUTED;
 	if(v->network_known){
+#if PLUS_VITA_REMOTEPLAY_BETA
+        tabler_icon(d,PV_ICON_WIFI,770,5,34,ink);
+#else
         /* Three concentric rounded Wi-Fi arcs with a circular dot.
          * Connection status, not an invented RSSI measurement. */
         for(int y=-17;y<=-3;y++)for(int x=-18;x<=18;x++){
@@ -229,6 +327,7 @@ static void library_status(Canvas *d,const PlusVitaAppView *v)
                 rectangle(d,787+x,27+y,1,1,ink);
         }
         for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++)if(x*x+y*y<=5)rectangle(d,787+x,27+y,1,1,ink);
+#endif
         if(!v->network_connected)line(d,775,9,799,29,2,RGB(190,100,85));
 	}
 	char buf[24];
@@ -298,7 +397,11 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 	catalogue_button_surface(d,b,focus,filled,filter?14:9);
 	const char *label=b->id==PLUS_VITA_ACTION_CLEAR_SEARCH?"X":b->label;
 	if(b->id==PLUS_VITA_ACTION_SEARCH){
+#if PLUS_VITA_REMOTEPLAY_BETA
+        tabler_icon(d,PV_ICON_SEARCH,b->x+8,b->y+3,26,MENU_MUTED);
+#else
 		ring(d,b->x+19,b->y+13,7,2,MENU_MUTED);line(d,b->x+24,b->y+18,b->x+30,b->y+24,2,MENU_MUTED);
+#endif
 		text(d,label,b->x+45,b->y+4,TEXT_HINT,b->width-50,b->height-7,false,MENU_BODY);
 	}else if(play){
 		int cx=b->x+100;
@@ -311,6 +414,10 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 		}else theme_button_text(d,label,cx+15,b->y+8,TEXT_TITLE,b->width-115,38,false,catalogue_button_ink(d,true),true);
 	}else {
 		int inset=filter?15:10;
+#if PLUS_VITA_REMOTEPLAY_BETA
+        PvIcon icon=action_icon(b->id);
+        if(icon!=PV_ICON_COUNT){int size=b->height<30?18:24;tabler_icon(d,icon,b->x+8,b->y+(b->height-size)/2,size,catalogue_button_ink(d,filled));if(b->id==PLUS_VITA_ACTION_CLEAR_SEARCH)return;inset=8+size+5;}
+#endif
 		theme_button_text(d,label,b->x+inset,b->y+3,filter?TEXT_HINT:TEXT_MICRO,b->width-inset-5,b->height-4,false,catalogue_button_ink(d,filled),filled);
 	}
 }
@@ -322,7 +429,11 @@ static void control_glyph(Canvas *d,int x,int y,unsigned type)
 }
 static void footer(Canvas *d,const PlusVitaAppView *v)
 {
+#if PLUS_VITA_REMOTEPLAY_BETA
+    tabler_icon(d,PV_ICON_INFO_CIRCLE,13,508,24,MENU_MUTED);
+#else
 	ring(d,25,520,10,1,MENU_MUTED);text(d,"i",22,511,TEXT_HINT,12,22,false,MENU_WHITE);
+#endif
 	text(d,v->body,50,511,TEXT_MICRO,488,28,false,MENU_MUTED);
 	rectangle(d,563,507,1,26,RGB(135,135,138));
 	static const char *const labels[]={"Search","Filter","Play","Back"};
@@ -446,6 +557,9 @@ static void menu_card(Canvas *d,const PlusVitaAppView *v,size_t index)
         /* Solid state indicator: no checkmark glyph. Keep state distinct from focus. */
         uint32_t fill=checked?RGB(240,211,111):RGB(27,27,30);
         outline(d,x,y,22,22,4,ink,fill,fill);
+#if PLUS_VITA_REMOTEPLAY_BETA
+        if(checked)tabler_icon(d,PV_ICON_CHECK,x+2,y+2,18,RGB(24,24,26));
+#endif
     }
     if(b->id==PLUS_VITA_ACTION_PRIMARY||b->id==PLUS_VITA_ACTION_SECONDARY){
         reserve=64;uint32_t swatch=pv_theme_pixel(b->id==PLUS_VITA_ACTION_PRIMARY?v->theme_primary:v->theme_secondary);
@@ -455,7 +569,12 @@ static void menu_card(Canvas *d,const PlusVitaAppView *v,size_t index)
     /* Native PVF glyph metrics can be taller than the nominal pixel size.
      * Leave nearly the entire row available for accents and descenders. */
     int inset=b->height>=52?8:b->height>=44?5:2;
-    theme_button_text(d,b->label,b->x+15,b->y+inset,role,b->width-30-reserve,b->height-inset-2,false,catalogue_button_ink(d,filled),filled);
+    int left=15;
+#if PLUS_VITA_REMOTEPLAY_BETA
+    PvIcon icon=action_icon(b->id);
+    if(icon!=PV_ICON_COUNT&&b->height>=28&&b->width>=120){int size=b->height>=40?27:22;tabler_icon(d,icon,b->x+12,b->y+(b->height-size)/2,size,catalogue_button_ink(d,filled));left=12+size+9;}
+#endif
+    theme_button_text(d,b->label,b->x+left,b->y+inset,role,b->width-left-15-reserve,b->height-inset-2,false,catalogue_button_ink(d,filled),filled);
 }
 /* Hints are already localized in the view. Match complete known hints only;
  * informational notices are not interpreted as button commands. */
@@ -565,30 +684,6 @@ static void cloud_spinner(Canvas *d,int cx,int cy,unsigned phase)
 }
 #if PLUS_VITA_REMOTEPLAY_BETA
 /* Native themed mode cards. No new assets or GPU allocations. */
-/* Background-free vector approximations: cloud with play glyph; handheld
- * display with controller grips and wireless link. Use active theme ink. */
-static void mode_path(Canvas *d,int x,int y,const int (*p)[2],size_t n,uint32_t c){
-    for(size_t i=1;i<n;i++)line(d,x+p[i-1][0],y+p[i-1][1],x+p[i][0],y+p[i][1],3,c);
-}
-static void mode_icon(Canvas *d,int x,int y,bool cloud,uint32_t c)
-{
-    if(cloud){
-        static const int path[][2]={{-26,22},{-34,19},{-40,11},{-41,2},{-37,-7},{-30,-12},{-23,-13},{-20,-23},{-13,-30},{-3,-33},{8,-31},{17,-24},{22,-15},{31,-13},{38,-7},{41,2},{40,11},{34,19},{26,22},{-26,22}};
-        mode_path(d,x,y,path,sizeof(path)/sizeof(path[0]),c);
-        for(int dy=-10;dy<=10;dy++)rectangle(d,x-6,y+dy,1+(10-(dy<0?-dy:dy))*19/10,1,c);
-    }else{
-        static const int path[][2]={{-38,-17},{-43,-13},{-45,-4},{-45,14},{-41,23},{-35,26},{-28,23},{-23,15},{23,15},{28,23},{35,26},{41,23},{45,14},{45,-4},{43,-13},{38,-17},{-38,-17}};
-        mode_path(d,x,y,path,sizeof(path)/sizeof(path[0]),c);
-        static const int screen[][2]={{-22,-13},{22,-13},{22,11},{-22,11},{-22,-13}};
-        mode_path(d,x,y,screen,sizeof(screen)/sizeof(screen[0]),c);
-        rectangle(d,x-39,y-2,12,3,c);rectangle(d,x-35,y-6,3,12,c);
-        ring(d,x+34,y-5,2,2,c);ring(d,x+29,y,2,2,c);ring(d,x+39,y,2,2,c);ring(d,x+34,y+5,2,2,c);
-        static const int wave[][2]={{-17,-25},{-11,-29},{0,-31},{11,-29},{17,-25}};
-        static const int inner[][2]={{-9,-21},{0,-24},{9,-21}};
-        mode_path(d,x,y,wave,sizeof(wave)/sizeof(wave[0]),c);
-        mode_path(d,x,y,inner,sizeof(inner)/sizeof(inner[0]),c);
-    }
-}
 static void mode_paint(Canvas *d,const PlusVitaAppView *v)
 {
     uint32_t accent=readable(d,MENU_ACCENT);
@@ -599,14 +694,13 @@ static void mode_paint(Canvas *d,const PlusVitaAppView *v)
         uint32_t border=focus||pressed?accent:RGB(82,83,88);
         outline(d,b->x,b->y,b->width,b->height,12,border,focus?mix(RGB(30,31,36),accent,32):RGB(29,30,34),RGB(16,17,20));
         if(focus||pressed)rounded(d,b->x+8,b->y+18,5,b->height-36,accent);
-        mode_icon(d,b->x+71,b->y+63,i==0,focus?accent:MENU_WHITE);
+        tabler_icon(d,i==0?PV_ICON_CLOUD:PV_ICON_DEVICE_GAMEPAD_2,b->x+25,b->y+17,92,focus?accent:MENU_WHITE);
         text(d,localized(d,i==0?"Cloud Streaming":"Remote Play"),b->x+142,b->y+14,TEXT_TITLE,660,42,false,MENU_WHITE);
         const char *desc=localized(d,i==0?"Stream cloud games with your PlayStation account.":"Connect to your PS4 or PS5 on your local network.");
         const char *note=localized(d,i==0?"Sign-in is required only in this mode.":"Console discovery and pairing.");
         text(d,desc,b->x+142,b->y+56,TEXT_COMPACT,652,32,false,MENU_BODY);
         text(d,note,b->x+142,b->y+88,TEXT_HINT,652,26,false,MENU_MUTED);
-        line(d,b->x+b->width-36,b->y+54,b->x+b->width-27,b->y+63,2,border);
-        line(d,b->x+b->width-27,b->y+63,b->x+b->width-36,b->y+72,2,border);
+        tabler_icon(d,PV_ICON_CHEVRON_RIGHT,b->x+b->width-42,b->y+47,32,border);
     }
     menu_card(d,v,2);menu_card(d,v,3);
 }
@@ -734,7 +828,7 @@ void plus_vita_app_paint_with_resources(PlusVitaFont *font,uint32_t *pixels,int 
 {
 	Canvas canvas = {.pixels=pixels,.pitch=pitch,.font=font}; Canvas *display = &canvas;
 #if PLUS_VITA_ADAPTIVE_STREAM
-	canvas.language=view->ui_language;canvas.custom=view->theme_custom;
+	canvas.language=view->ui_language;canvas.custom=view->theme_custom;canvas.background_ms=view->background_ms;
 	canvas.primary=pv_theme_pixel(view->theme_primary);canvas.secondary=pv_theme_pixel(view->theme_secondary);
 	(void)branding;
 	if(view->screen==PLUS_VITA_APP_CATALOGUE){library_paint(display,view,covers);return;}

@@ -25,6 +25,7 @@ typedef struct {
 	uint64_t touch_operation;
 	bool transition_active;
 	uint64_t now_us, transition_started_us, spinner_tick;
+    uint64_t background_last_us;uint32_t background_ms;unsigned background_period_us;
 	/* Selection identity belongs to the account, never to a visible row or URL alone. */
 	uint64_t artwork_epoch, preview_since, marquee_tick;
 	bool artwork_initialized, preview_valid, preview_eligible, preview_requested;

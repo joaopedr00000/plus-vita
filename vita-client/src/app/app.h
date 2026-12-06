@@ -69,6 +69,7 @@ typedef struct {
 	bool touch_pressed;
 	bool preview_eligible;
     unsigned preview_title_offset,play_stage,spinner_phase;
+    uint32_t background_ms; /* Presentation-only animation clock. */
     const char *diagnostic;
 	size_t pressed_index;
 	unsigned controls_page;

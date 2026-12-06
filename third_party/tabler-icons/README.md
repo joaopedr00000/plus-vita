@@ -1,0 +1,1 @@
+Tabler Icons, MIT. Exact SVG sources from https://github.com/tabler/tabler-icons/tree/61253b1946364dd4bb187b423eb43ff5b52ed8fd/icons/outline. Original copyright and MIT license in LICENSE. Generated 48x48 4-bit coverage masks, with 3x supersampling, via tools/generate_tabler_icons.mjs. No upstream runtime dependency.

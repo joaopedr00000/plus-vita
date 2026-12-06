@@ -25,6 +25,7 @@
 #include <psp2/appmgr.h>
 #include <psp2/io/stat.h>
 #include "../platform/remote_account_link.h"
+#include "rp_waves.h"
 #endif
 #include <psp2/display.h>
 #include <psp2/kernel/processmgr.h>
@@ -173,6 +174,9 @@ static bool draw(UiDisplay *display, PlusVitaUiFlow *flow)
 		display->pixels[display->back],PITCH);
 	uint64_t painted = plus_vita_latency_now_us();
 	if(painted >= started) plus_vita_diagnostic_ui_sample(PLUS_VITA_UI_DRAW, painted-started);
+#if PLUS_VITA_REMOTEPLAY_BETA
+    if(!view.operation&&painted>=started)flow->background_period_us=pv_wave_period(painted-started);
+#endif
 	if(view.screen==PLUS_VITA_APP_FONT_COMPARISON && painted>=started && (!view.alternative_font || display->alternative))
 		plus_vita_diagnostic_ui_sample(view.alternative_font ? PLUS_VITA_UI_FONT_B_DRAW : PLUS_VITA_UI_FONT_A_DRAW,painted-started);
 	SceDisplayFrameBuf frame = {

@@ -118,6 +118,17 @@ bool plus_vita_ui_flow_tick(PlusVitaUiFlow *flow,uint64_t now_us)
 	#if PLUS_VITA_ADAPTIVE_STREAM
     if(!flow->splash_active){
         PlusVitaAppView v=plus_vita_app_view(flow->app);
+#if PLUS_VITA_REMOTEPLAY_BETA
+        /* Idle menus only; do not add redraws while a request, gesture or
+         * active streaming session owns the UI. Animation time is retained. */
+        if(!v.operation&&!flow->touch_held&&!flow->transition_active&&v.screen!=PLUS_VITA_APP_CLOSED&&v.screen!=PLUS_VITA_APP_FONT_COMPARISON){
+            unsigned period=flow->background_period_us?flow->background_period_us:66667u;
+            if(now_us<flow->background_last_us||now_us-flow->background_last_us>=period){
+                flow->background_last_us=now_us;flow->background_ms=(uint32_t)(now_us/1000u);
+                flow->dirty=true;changed=true;
+            }
+        }
+#endif
         if(v.screen==PLUS_VITA_APP_AUTHORIZING||v.screen==PLUS_VITA_APP_PREPARING){
             uint64_t tick=now_us/41667u;
             if(tick!=flow->spinner_tick){flow->spinner_tick=tick;flow->dirty=true;changed=true;}
@@ -265,6 +276,7 @@ bool plus_vita_ui_flow_paint(PlusVitaUiFlow *flow, PlusVitaFont *font, uint32_t 
 	view.network_known=flow->network_known;view.network_connected=flow->network_connected;
 	view.preview_eligible=flow->preview_eligible;
     view.spinner_phase=(unsigned)((flow->now_us/41667u)%24u);
+    view.background_ms=flow->background_ms;
 #if PLUS_VITA_ADAPTIVE_STREAM
     if(view.screen==PLUS_VITA_APP_CATALOGUE&&view.detail&&strlen(view.detail->name)>38&&flow->now_us>=flow->preview_since+2000000u){
         unsigned chars=0;for(const unsigned char *p=(const unsigned char *)view.detail->name;*p;p++)if((*p&0xc0u)!=0x80u)chars++;
