@@ -18,6 +18,8 @@ jobs:
         run: |
           cc -std=c11 -O1 -Wall -Wextra -Werror -DPLUS_VITA_REMOTEPLAY_BETA=1 -DPLUS_VITA_ADAPTIVE_STREAM=1 -DPLUS_VITA_PS5_EXPERIMENTAL=1 -DPLUS_VITA_LAN_LOGIN=1 -DPLUS_VITA_ACCOUNT_VAULT=1 -Ivita-client/src/app -Iexternal/json-c -I/usr/include/json-c vita-client/src/app/app.c vita-client/src/platform/control_layout.c vita-client/src/app/utf8.c vita-client/src/platform/credential.c vita-client/tests/test_remoteplay_mode.c -ljson-c -o /tmp/mode-test
           /tmp/mode-test
+          cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_remote_account_link.c -o /tmp/account-link-test
+          /tmp/account-link-test
   cloud:
     runs-on: ubuntu-latest
     container: vitasdk/vitasdk:latest
@@ -58,6 +60,7 @@ jobs:
       - name: Apply VitaPlus Remote Play delta
         run: |
           python3 tools/remoteplay/apply.py remote-source
+          git -C remote-source add -N vita/include/remote_account_link.h vita/include/ui/pv_i18n.h vita/include/ui/remoteplay_text.h
           git -C remote-source diff --check
           mkdir -p rp-dist
           git -C remote-source diff > rp-dist/VitaPlus-RemotePlay.patch
@@ -92,12 +95,12 @@ jobs:
           path: rp
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta4.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta5.vpk
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
-          (cd dist && sha256sum VitaPlus-RemotePlay-Beta4.vpk > SHA256SUMS.txt)
+          (cd dist && sha256sum VitaPlus-RemotePlay-Beta5.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-RemotePlay-Beta4
+          name: VitaPlus-RemotePlay-Beta5
           path: dist/
           if-no-files-found: error

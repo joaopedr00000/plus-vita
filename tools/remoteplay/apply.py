@@ -225,4 +225,29 @@ edit("vita/src/main.c",'  pv_boot_trace("context.ready",0);','''  pv_boot_trace(
     }
   }
   memset(cloud_id,0,sizeof(cloud_id));''')
+# Translate formatted messages at their origin so device names are preserved.
+edit("vita/src/ui/ui_text.c","static const char *pv_ui_text(const char *s)","const char *pv_ui_text(const char *s)")
+for f in ["vita/src/ui/ui_pin.c","vita/src/ui/ui_pair_popup.c","vita/src/ui/ui_home.c"]:
+    edit(f,'#include "ui/ui_text.h"','#include "ui/ui_text.h"\nextern const char *pv_ui_text(const char *s);')
+edit("vita/src/ui/ui_pin.c","sizeof(s_title), TITLE_FORMAT, model","sizeof(s_title), pv_ui_text(TITLE_FORMAT), model")
+edit("vita/src/ui/ui_pin.c","sizeof(s_prompt), PROMPT_FORMAT, model","sizeof(s_prompt), pv_ui_text(PROMPT_FORMAT), model")
+edit("vita/src/ui/ui_pair_popup.c","sizeof(count), COUNT_FORMAT, s_total","sizeof(count), pv_ui_text(COUNT_FORMAT), s_total")
+edit("vita/src/ui/ui_home.c","sizeof(s_pair_status), PAIR_STATUS_MANY_FORMAT, found","sizeof(s_pair_status), pv_ui_text(PAIR_STATUS_MANY_FORMAT), found")
+# Show account import result on the first usable Home frame; no account ID displayed.
+edit("vita/src/main.c","static void pv_boot_trace(const char *stage,int rc){","int pv_remote_account_notice=0;\nstatic void pv_boot_trace(const char *stage,int rc){")
+edit("vita/src/main.c",'pv_boot_trace("account.link.same",1);','pv_boot_trace("account.link.same",1);pv_remote_account_notice=1;')
+edit("vita/src/main.c",'free(old);pv_boot_trace("account.link.saved",1);','free(old);pv_boot_trace("account.link.saved",1);pv_remote_account_notice=1;')
+edit("vita/src/main.c",'else pv_boot_trace("account.link.preserved_existing",1);','else {pv_boot_trace("account.link.preserved_existing",1);pv_remote_account_notice=2;}')
+edit("vita/src/ui.c",'extern bool pv_remote_return_requested;','extern bool pv_remote_return_requested;\nextern int pv_remote_account_notice;\nextern const char *pv_ui_text(const char *s);')
+edit("vita/src/ui.c",'''      render_debug_menu();
+      /* A freeze belongs''','''      if(screen==UI_SCREEN_TYPE_MAIN&&!ui_splash_active()&&!frozen){
+        if(pv_remote_account_notice){
+          ui_toast_show(pv_ui_text(pv_remote_account_notice==1?"VitaPlus account ready":"Existing Remote Play account kept"),
+                        pv_remote_account_notice==1?UI_TOAST_OK:UI_TOAST_PLAIN);
+          pv_remote_account_notice=0;
+        }
+        ui_toast_draw();
+      }
+      render_debug_menu();
+      /* A freeze belongs''')
 print("Pinned local Remote Play patch applied")
