@@ -1,0 +1,48 @@
+name: Publish confirmed VitaPlus B13
+on:
+  push:
+    branches: [experimental/remoteplay-beta]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.event.head_commit.message == 'Publish tested VitaPlus B13 artifact with full upstream credits'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original successful B13 build
+        run: |
+          set -eu
+          gh api repos/$GH_REPO/actions/runs/47699495467 --jq 'select(.conclusion=="success" and .head_sha=="31629fe556c5823bf12da7e9e69a8afa8d2f8f6a") | .id' | grep -x 47699495467
+          gh api repos/$GH_REPO/actions/runs/47699495467/artifacts --jq '.artifacts[] | select(.id==16008388084 and .name=="VitaPlus-v0.0.7-b13" and .expired==false) | .id' | grep -x 16008388084
+      - name: Download exact tested package
+        uses: actions/download-artifact@v4
+        with:
+          name: VitaPlus-v0.0.7-b13
+          run-id: 47699495467
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify checksums and publish without rebuilding
+        run: |
+          set -eu
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          test -s dist/VitaPlus-v0.0.7-b13.vpk
+          test -s dist/VitaPlus-RemotePlay.patch
+          test -s dist/UPSTREAM-SUBMODULES.txt
+          test -s dist/AGPL-3.0-only-OpenSSL.txt
+          rm -f dist/B13-TEST.txt
+          cp release/v0.0.7-b13-notes.md dist/
+          if gh release view v0.0.7-b13 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.'
+            exit 1
+          fi
+          gh release create v0.0.7-b13 dist/* --target 31629fe556c5823bf12da7e9e69a8afa8d2f8f6a --title 'VitaPlus 0.0.7 B13 — Remote Play Launch Hotfix' --notes-file release/v0.0.7-b13-notes.md --draft --prerelease --latest=false
+          gh release edit v0.0.7-b13 --draft=false --prerelease --latest=false
