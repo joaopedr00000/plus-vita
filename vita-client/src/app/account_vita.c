@@ -85,6 +85,7 @@ static void authorize(PlusVitaAccount *account)
 	account->result.entry_count = result->native_titles_count;
 	if(account->result.status == PLUS_VITA_RESULT_OK) {
 		memcpy(account->result.account_name, result->online_id, sizeof(result->online_id));
+        memcpy(account->result.remote_account_id,result->remote_account_id,sizeof(result->remote_account_id));
 		memcpy(account->result.store_country, result->store_country, sizeof(result->store_country));
 		memcpy(account->result.store_language, result->store_language, sizeof(result->store_language));
 		memcpy(account->result.language, result->language, sizeof(result->language));

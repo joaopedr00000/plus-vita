@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "auth_probe.h"
+#include "remote_account_link.h"
 #include "region_policy.h"
 #include "../app/utf8.h"
 #include "cover_policy.h"
@@ -82,7 +83,7 @@ static void wipe_response(CCHttpResponse *response)
 }
 
 static bool parse_session_region(const CCHttpResponse *response,
-	char *country, size_t country_size, char *language, size_t language_size, char online_id[129])
+	char *country, size_t country_size, char *language, size_t language_size, char online_id[129], char remote_account_id[21])
 {
 	if(!response->data || !response->size)
 		return false;
@@ -104,6 +105,20 @@ static bool parse_session_region(const CCHttpResponse *response,
 		size_t length = (size_t)json_object_get_string_len(name);
 		if(plus_vita_utf8_label(text, length)) { memcpy(online_id, text, length); online_id[length] = 0; }
 	}
+    /* Only explicit accountId in an authenticated response. Opaque IDs
+     * or guest responses are not reinterpreted as a PSN number. */
+    struct json_object *id=NULL,*recognized=NULL;
+    if(ok&&online_id[0]&&
+       (!json_object_object_get_ex(data,"recognizedSession",&recognized)||
+        (json_object_is_type(recognized,json_type_boolean)&&json_object_get_boolean(recognized)))&&
+       json_object_object_get_ex(data,"accountId",&id)&&
+       (json_object_is_type(id,json_type_string)||
+        (json_object_is_type(id,json_type_int)&&json_object_get_int64(id)>0&&json_object_get_int64(id)<INT64_MAX))){
+        const char *value=json_object_get_string(id);
+        if(value&&pv_rp_decimal_id(value)&&
+           (!json_object_is_type(id,json_type_string)||(size_t)json_object_get_string_len(id)==strlen(value)))
+            memcpy(remote_account_id,value,strlen(value)+1);
+    }
 	if(root)
 		json_object_put(root);
 	return ok && country[0] && language[0];
@@ -684,7 +699,7 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 	result->session_created = result->session_transport_ok
 		&& session_response.status_code == 200
 		&& parse_session_region(&session_response, result->country,
-			sizeof(result->country), result->language, sizeof(result->language), result->online_id)
+			sizeof(result->country), result->language, sizeof(result->language), result->online_id,result->remote_account_id)
 		&& extract_jsessionid(session_response.headers, jsession, sizeof(jsession));
 	wipe_response(&session_response);
 	secure_clear(body, sizeof(body));
@@ -774,4 +789,5 @@ void plus_vita_auth_probe_result_fini(PlusVitaAuthProbeResult *result)
 	result->native_titles = NULL;
 	result->native_titles_count = 0;
 	secure_clear(result->online_id, sizeof(result->online_id));
+	secure_clear(result->remote_account_id,sizeof(result->remote_account_id));
 }

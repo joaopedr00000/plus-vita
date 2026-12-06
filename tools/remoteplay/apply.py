@@ -196,4 +196,33 @@ edit("vita/src/video.c",'''    decode_queue_drops++;
   }
 
   /* PIPE/SPS''')
+# One-use, non-secret identifier handoff from a successful cloud sign-in.
+shutil.copyfile(source.parent/"platform/remote_account_link.h",root/"vita/include/remote_account_link.h")
+edit("vita/src/main.c",'#include "config_writer.h"','#include "config_writer.h"\n#include "remote_account_link.h"\n#include "psn_account_id.h"')
+edit("vita/src/main.c",'  pv_boot_trace("context.ready",0);','''  pv_boot_trace("context.ready",0);
+  char cloud_id[PV_RP_ID_CAP]={0};
+  if(pv_rp_link_take(cloud_id)){
+    char b64[PSN_ACCOUNT_ID_B64_BUF_SIZE]={0};
+    if(psn_account_id_parse(cloud_id,b64,sizeof(b64))==PSN_ACCOUNT_ID_PARSE_OK){
+      VitaChiakiConfig *cfg=&context.config;
+      const char *current=config_psn_account_id_in_use(cfg,NULL);
+      if(current&&psn_account_id_b64_is_valid(current)&&!strcmp(current,b64)){
+        pv_boot_trace("account.link.same",1);
+      }else if(pv_rp_link_can_import(cfg->num_registered_hosts!=0,
+                    cfg->psn_account_id_source==PSN_ACCOUNT_ID_SOURCE_MANUAL,
+                    psn_account_id_b64_is_valid(cfg->psn_account_id_manual))){
+        char *value=malloc(sizeof(b64));
+        if(value){
+          memcpy(value,b64,sizeof(b64));
+          char *old=cfg->psn_account_id_manual;
+          PsnAccountIdSource previous=cfg->psn_account_id_source;
+          cfg->psn_account_id_manual=value;
+          cfg->psn_account_id_source=PSN_ACCOUNT_ID_SOURCE_MANUAL;
+          if(config_serialize(cfg)){free(old);pv_boot_trace("account.link.saved",1);}
+          else{cfg->psn_account_id_manual=old;cfg->psn_account_id_source=previous;free(value);pv_boot_trace("account.link.storage_error",1);}
+        }
+      }else pv_boot_trace("account.link.preserved_existing",1);
+    }
+  }
+  memset(cloud_id,0,sizeof(cloud_id));''')
 print("Pinned local Remote Play patch applied")

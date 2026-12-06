@@ -24,6 +24,7 @@
 #if PLUS_VITA_REMOTEPLAY_BETA
 #include <psp2/appmgr.h>
 #include <psp2/io/stat.h>
+#include "../platform/remote_account_link.h"
 #endif
 #include <psp2/display.h>
 #include <psp2/kernel/processmgr.h>
@@ -524,6 +525,8 @@ int plus_vita_app_run(void)
 	int result = 0;
 #if PLUS_VITA_REMOTEPLAY_BETA
     PlusVitaAppEffectKind switch_kind=PLUS_VITA_EFFECT_NONE;
+    char rp_account_id[PV_RP_ID_CAP]={0};
+    uint64_t rp_account_epoch=0;
 #endif
 	uint64_t previous_poll = 0, last_report = plus_vita_latency_now_us();
 	while(plus_vita_app_view(app).screen != PLUS_VITA_APP_CLOSED)
@@ -663,6 +666,11 @@ int plus_vita_app_run(void)
 			&& (!storage_effect(flow.pending.kind) || plus_vita_account_idle(storage)))
 		{
 			PlusVitaAppEffect effect = plus_vita_ui_flow_take(&flow);
+#if PLUS_VITA_REMOTEPLAY_BETA
+            if(effect.kind==PLUS_VITA_EFFECT_LOAD_ACCOUNT||effect.kind==PLUS_VITA_EFFECT_AUTHORIZE||effect.kind==PLUS_VITA_EFFECT_DELETE_ACCOUNT){
+                pv_rp_link_clear();memset(rp_account_id,0,sizeof(rp_account_id));
+            }
+#endif
 			if(effect.operation && effect.operation == plus_vita_app_view(app).operation)
 			{
 #if PLUS_VITA_ADAPTIVE_STREAM
@@ -797,7 +805,22 @@ int plus_vita_app_run(void)
 			PlusVitaAppEvent service_result;
 			if(plus_vita_account_poll(workers[i], &service_result)) {
 				plus_vita_diagnostic_event("account.complete",(int)service_result.status);
+#if PLUS_VITA_REMOTEPLAY_BETA
+                bool accepted_auth=service_result.kind==PLUS_VITA_EVENT_AUTHORIZED&&service_result.operation&&
+                    service_result.operation==plus_vita_app_view(app).operation;
+#endif
 				plus_vita_ui_flow_event(&flow, service_result, 0);
+#if PLUS_VITA_REMOTEPLAY_BETA
+                if(accepted_auth){
+                    memset(rp_account_id,0,sizeof(rp_account_id));
+                    PlusVitaAppView av=plus_vita_app_view(app);
+                    if(service_result.status==PLUS_VITA_RESULT_OK&&av.account_connected&&pv_rp_decimal_id(service_result.remote_account_id)){
+                        memcpy(rp_account_id,service_result.remote_account_id,sizeof(rp_account_id));
+                        rp_account_epoch=av.account_epoch;
+                    }
+                    rp_trace("account.numeric_id_available",rp_account_id[0]?1:0);
+                }
+#endif
 				plus_vita_account_release_result(workers[i]);
 				flow.dirty = true;
 			}
@@ -907,12 +930,21 @@ int plus_vita_app_run(void)
         PlusVitaAppView switch_view=plus_vita_app_view(app);
         stream_prefs_save(switch_view.stream_profile,switch_view.stream_hud,switch_view.region_mode,switch_view.ui_language);
         bool closed=account_closed&&storage_closed&&play_closed&&covers_closed;
+        if(switch_kind==PLUS_VITA_EFFECT_MODE_SELECT){
+            pv_rp_link_clear();
+            bool linked=closed&&switch_view.account_connected&&rp_account_epoch==switch_view.account_epoch&&pv_rp_link_write(rp_account_id);
+            rp_trace("account.handoff_written",linked?1:0);
+        }
+        memset(rp_account_id,0,sizeof(rp_account_id));
         rp_trace("workers.closed",(account_closed?1:0)|(storage_closed?2:0)|(play_closed?4:0)|(covers_closed?8:0));
         plus_vita_app_destroy(app);
         if(recovery_ready)plus_vita_recovery_fini();
         plus_vita_diagnostic_ui_end();
         return rp_switch(display,switch_view,switch_kind==PLUS_VITA_EFFECT_REMOTEPLAY,closed);
     }
+#endif
+#if PLUS_VITA_REMOTEPLAY_BETA
+    pv_rp_link_clear();memset(rp_account_id,0,sizeof(rp_account_id));
 #endif
 	plus_vita_app_destroy(app);
 	if(recovery_ready) plus_vita_recovery_fini();

@@ -43,6 +43,7 @@ typedef struct plus_vita_auth_probe_result_t
 	bool owned_authorized;
 	bool owned_complete;
 	char online_id[129]; /* Runtime-only authenticated identity; never log/persist. */
+	char remote_account_id[21]; /* Validated numeric account ID, not a token. */
 	long http_status;
 	long session_http_status;
 	long store_http_status;

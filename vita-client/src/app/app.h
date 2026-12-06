@@ -158,6 +158,7 @@ typedef struct {
 	int auth_curl_error;
 	char store_country[8], store_language[8], language[8];
 	char account_name[129];
+	char remote_account_id[21];
 	PlusVitaControlLayout controls;
 	PlusVitaControlDevice device;
 } PlusVitaAppEvent;
