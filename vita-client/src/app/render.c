@@ -249,7 +249,8 @@ static PvIcon action_icon(PlusVitaAppAction a){
 static void wave_blend(Canvas *d,int x,int y,int w,int h,uint32_t c,unsigned a){
     if(!a||w<=0||h<=0)return;
     int x1=x+w,y1=y+h;if(x<0)x=0;if(y<65)y=65;
-    if(x1>WIDTH)x1=WIDTH;if(y1>497)y1=497;
+    if(x1>WIDTH) x1=WIDTH;
+    if(y1>497) y1=497;
     /* Exact alpha blend in packed pairs of color lanes. */
     unsigned rb=c&0x00ff00ffu,g=(c>>8)&255u,ia=256u-a;
     for(int yy=y;yy<y1;yy++){
