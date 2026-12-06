@@ -60,3 +60,14 @@ font file is included as a custom branding asset.
 - [quirc](https://github.com/dlbeer/quirc), decoder: [license](../vita-client/third_party/quirc/LICENSE).
 - [Nayuki QR Code generator](https://github.com/nayuki/QR-Code-generator), C encoder: [license](../vita-client/third_party/qrcodegen/LICENSE).
 - [Kazuhiko Arase QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator): original copyright and MIT notice in [qr-generator.js](qr-generator.js) and [offline helper](qr-pairing.html).
+
+## Integrated B12 credits and notices
+- [Calligula87 / Plus-Vita](https://github.com/Calligula87/plus-vita) — original Vita cloud-streaming application.
+- [mauricio-gg / VitaRPS5](https://github.com/mauricio-gg/vitaki-vitarps5) and its contributors — native Remote Play engine.
+- [ywnico / Vitaki](https://github.com/ywnico/vitaki-fork), [AAGaming00](https://github.com/AAGaming00), and Florian Märkl / [Chiaki](https://git.sr.ht/~thestr4ng3r/chiaki) — upstream Remote Play foundation; Epicpkmn11 for motion-control contributions.
+- [Pylux / ForWard Technologies](https://github.com/ForWard-Technologies-LLC/Pylux), [tertiumndatur / PS5 Cloud Play](https://github.com/tertiumndatur/ps5-cloud-play), and their contributors — cloud-streaming foundation and protocol research.
+- [VitaSDK](https://github.com/vitasdk), [libvita2d](https://github.com/xerpi/libvita2d), Tabler Icons, and all third-party library maintainers.
+- delroth, grill2010, FioraAeterna, and the developers of Rizin, Cutter, Frida and x64dbg, acknowledged by VitaRPS5 upstream.
+- Everyone who tests, submits logs, reports bugs, translates, documents, and contributes to VitaPlus, GreenVita, VitaOrbis and the PS Vita homebrew community.
+
+VitaRPS5 patch, upstream commit and submodule manifest accompany the release. Tabler SVGs and MIT notice: [third_party/tabler-icons](../third_party/tabler-icons). Full reproduction: clone tag v0.0.7-b12 recursively and follow [.github/workflows/vitaplus-remoteplay-beta.yml](../.github/workflows/vitaplus-remoteplay-beta.yml).

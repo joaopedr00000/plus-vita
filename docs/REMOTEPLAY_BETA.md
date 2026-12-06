@@ -27,3 +27,6 @@ Replaces the Beta 6 CPU RPS5 wave scene in VitaPlus (reported stutter) with the 
 
 ## Beta 8 — VitaPlus palette on Orbis motion
 Replace all fixed blue colors in the VitaPlus Orbis background with the canonical gold primary/secondary colors or the selected custom theme, using a dark charcoal gradient. Keep the mesh equations, animation time, cache and adaptive cadence unchanged. Regression checks compare default and explicit canonical gold output and verify custom palette changes. No changes to either streaming engine or Remote Play UI.
+
+## Integrated public B12
+The RP Beta 8 code becomes v0.0.7-b12, APP_VER 00.51, original title PLVTB0001. Original data/key paths and updater restored. The isolated VTRP00001 install remains separate. Remote executable and assets use branding/remoteplay.self and branding/remoteplay/assets/ because the installed v0.0.7 extractor permits only specific resource prefixes. No updater checks are relaxed. CI must validate the actual VPK with the exact original v0.0.7 extraction code before publishing. Direct two-file updates reject new resources by design, so the original full-package helper is required (manual reopening); physical install and nested LoadExec still require testing. Release credits in release/v0.0.7-b12-notes.md.

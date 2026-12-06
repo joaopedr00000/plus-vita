@@ -7,7 +7,7 @@
 #include <string.h>
 #include <time.h>
 #define PV_RP_ID_CAP 21
-#define PV_RP_LINK_PATH "ux0:data/VitaPlusRemoteBeta/Settings/remote-account.link"
+#define PV_RP_LINK_PATH "ux0:data/VitaPlus/Settings/remote-account.link"
 #define PV_RP_LINK_TTL 300
 /* Only nonzero decimal PSN ID. Never guess an ID from an opaque identifier. */
 static inline bool pv_rp_decimal_id(const char *s){

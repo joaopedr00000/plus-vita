@@ -12,7 +12,7 @@ def edit(path,old,new):
     p.write_text(s.replace(old,new,1))
 for p in list((root/"vita/src").rglob("*.c"))+list((root/"vita/include").rglob("*.h")):
     s=p.read_text()
-    t=s.replace("ux0:/data/vita-chiaki","ux0:/data/VitaPlusRemotePlay").replace("ux0:data/vita-chiaki","ux0:data/VitaPlusRemotePlay").replace("ur0:/data/vita-chiaki","ur0:/data/VitaPlusRemotePlay").replace("ur0:data/vita-chiaki","ur0:data/VitaPlusRemotePlay").replace("app0:/assets/","app0:/remoteplay/assets/").replace("app0:assets/","app0:remoteplay/assets/")
+    t=s.replace("ux0:/data/vita-chiaki","ux0:/data/VitaPlusRemotePlay").replace("ux0:data/vita-chiaki","ux0:data/VitaPlusRemotePlay").replace("ur0:/data/vita-chiaki","ur0:/data/VitaPlusRemotePlay").replace("ur0:data/vita-chiaki","ur0:data/VitaPlusRemotePlay").replace("app0:/assets/","app0:/branding/remoteplay/assets/").replace("app0:assets/","app0:branding/remoteplay/assets/")
     if t!=s:p.write_text(t)
 edit("vita/src/config.c","cfg->fps = CHIAKI_VIDEO_FPS_PRESET_30;","cfg->fps = CHIAKI_VIDEO_FPS_PRESET_60;")
 edit("vita/src/config.c","cfg->latency_mode = VITA_LATENCY_MODE_MAX;","cfg->latency_mode = VITA_LATENCY_MODE_BALANCED;")
@@ -68,7 +68,7 @@ theme=theme[:start]+'''const UiTheme *ui_theme_current(void) {
     pv.deep=(UiRgb){29,30,33};pv.deep_edge=(UiRgb){85,85,91};
     pv.glyph_bg_a=pv.wave_top;pv.glyph_bg_b=pv.wave_bottom;
     UiRgb primary={255,207,64},secondary={185,137,44};
-    FILE *f=fopen("ux0:data/VitaPlusRemoteBeta/Settings/theme.cfg","rb");
+    FILE *f=fopen("ux0:data/VitaPlus/Settings/theme.cfg","rb");
     if(f){
       unsigned mode=0,p=0,s=0;char a[8]={0},b[8]={0},extra;
       int n=fscanf(f,"%u %7s %7s %c",&mode,a,b,&extra);fclose(f);
@@ -142,7 +142,7 @@ edit("vita/src/ui/ui_text.c",'#include "ui/ui_theme.h"', '''#include "ui/ui_them
 static unsigned pv_ui_language(void){
   static unsigned lang=0;static bool loaded=false;
   if(!loaded){
-    FILE *f=fopen("ux0:data/VitaPlusRemoteBeta/Settings/stream.cfg","rb");
+    FILE *f=fopen("ux0:data/VitaPlus/Settings/stream.cfg","rb");
     if(f){unsigned p,h,r,l;if(fscanf(f,"%u %u %u %u",&p,&h,&r,&l)==4&&l<PV_LANG_COUNT)lang=l;fclose(f);}
     loaded=true;
   }
