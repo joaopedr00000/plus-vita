@@ -22,26 +22,27 @@ def identity(z):
 with zipfile.ZipFile(sys.argv[1]) as cloud,zipfile.ZipFile(sys.argv[2]) as rp:
     c=entries(cloud);r=entries(rp)
     assert identity(cloud)[b"TITLE_ID"]==b"PLVTB0001"
-    assert identity(cloud)[b"APP_VER"]==b"00.51"
+    assert identity(cloud)[b"APP_VER"]==b"00.52"
     assert identity(rp)[b"TITLE_ID"]==b"VRPS50001"
     assert "eboot.bin" in c and "eboot.bin" in r
     assert "assets/psn-ca-bundle.pem" in r
-    assert not any(n.startswith("branding/remoteplay/") or n=="branding/remoteplay.self" for n in c)
+    assert rp.read("eboot.bin")[:4] == b"SCE\0", "Remote Play is not a SELF"
+    assert not any(n.startswith("branding/remoteplay/") or n=="remoteplay.self" for n in c)
     with zipfile.ZipFile(sys.argv[3],"w",zipfile.ZIP_DEFLATED) as out:
         for n in sorted(c):out.writestr(n,cloud.read(n))
-        out.writestr("branding/remoteplay.self",rp.read("eboot.bin"))
+        out.writestr("remoteplay.self",rp.read("eboot.bin"))
         for n in sorted(r):
             if n.startswith("assets/"):out.writestr("branding/remoteplay/"+n,rp.read(n))
 with zipfile.ZipFile(sys.argv[3]) as z:
     entries(z);assert identity(z)[b"TITLE_ID"]==b"PLVTB0001"
-    assert z.getinfo("branding/remoteplay.self").file_size>0
+    assert z.getinfo("remoteplay.self").file_size>0
+    assert z.read("remoteplay.self")[:4] == b"SCE\0"
     assert z.getinfo("branding/remoteplay/assets/psn-ca-bundle.pem").file_size>0
-    # Original v0.0.7 updater constraints; fail rather than publish an
-    # advertised update that the installed version cannot unpack.
+    # Current B13 updater constraints. Earlier versions require manual installation.
     assert len(entries(z))<=128
     assert sum(z.getinfo(n).file_size for n in entries(z))<=128*1024*1024
     import re
     for n in entries(z):
         assert len(n)<=180 and re.fullmatch(r"[A-Za-z0-9_./-]+",n)
-        assert n in ("eboot.bin","cacert.pem") or n.startswith(("sce_sys/","branding/","fonts/","licenses/"))
+        assert n in ("eboot.bin","cacert.pem","remoteplay.self") or n.startswith(("sce_sys/","branding/","fonts/","licenses/"))
         assert all(part not in ("",".","..") for part in n.split("/"))

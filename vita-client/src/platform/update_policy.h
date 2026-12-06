@@ -55,7 +55,7 @@ static inline bool pv_update_checksum(const char *text,const char *name,char out
 }
 static inline bool pv_update_safe_path(const char *p){
     if(!p||!*p||strlen(p)>180)return false;
-    if(strcmp(p,"eboot.bin")&&strcmp(p,"cacert.pem")&&strncmp(p,"sce_sys/",8)&&strncmp(p,"branding/",9)&&strncmp(p,"fonts/",6)&&strncmp(p,"licenses/",9))return false;
+    if(strcmp(p,"eboot.bin")&&strcmp(p,"remoteplay.self")&&strcmp(p,"cacert.pem")&&strncmp(p,"sce_sys/",8)&&strncmp(p,"branding/",9)&&strncmp(p,"fonts/",6)&&strncmp(p,"licenses/",9))return false;
     const char *start=p;
     for(;;p++){
         unsigned char c=(unsigned char)*p;

@@ -415,13 +415,21 @@ static int rp_switch(UiDisplay *d,PlusVitaAppView v,bool remote,bool workers_clo
     rp_trace("handoff.begin",(remote?1:0)|(workers_closed?2:0));
     for(;;){
         if(retry_remote){
+            /* AppMgr rejected the nested SELF in B12 (0x8080201E).
+             * Prefer a root-level SELF and only retry the slash spelling
+             * when AppMgr specifically rejects the path. */
             SceIoStat st={0};
-            code=sceIoGetstat("app0:branding/remoteplay.self",&st);
-            rp_trace("remote.stat",code);
+            code=sceIoGetstat("app0:remoteplay.self",&st);
+            rp_trace("remote.root.stat",code);
             if(code>=0&&st.st_size>0){
-                rp_trace("remote.loadexec",0);
-                code=sceAppMgrLoadExec("app0:branding/remoteplay.self",NULL,NULL);
-                rp_trace("remote.loadexec.return",code);
+                rp_trace("remote.root.loadexec",0);
+                code=sceAppMgrLoadExec("app0:remoteplay.self",NULL,NULL);
+                rp_trace("remote.root.loadexec.return",code);
+                if((unsigned)code==0x8080201Eu){
+                    rp_trace("remote.root.slash.loadexec",0);
+                    code=sceAppMgrLoadExec("app0:/remoteplay.self",NULL,NULL);
+                    rp_trace("remote.root.slash.loadexec.return",code);
+                }
             }else if(code>=0)code=-1;
         }else if(workers_closed||!remote){
             rp_trace("selector.loadexec",0);

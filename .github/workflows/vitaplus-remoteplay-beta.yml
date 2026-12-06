@@ -103,50 +103,24 @@ jobs:
           path: rp
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b12.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b13.vpk
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
-          cp release/v0.0.7-b12-notes.md dist/
+          printf "%s\n" "B13 launch test: manually install VPK over B12; no public release. Root SELF and path fallback. Back up data first." > dist/B13-TEST.txt
           cp release/THIRD_PARTY_NOTICES.md dist/
           cp third_party/tabler-icons/LICENSE dist/TABLER-ICONS-LICENSE.txt
-          (cd dist && sha256sum VitaPlus-v0.0.7-b12.vpk > SHA256SUMS.txt)
-      - name: Verify exact original v0.0.7 updater can extract B12
+          (cd dist && sha256sum VitaPlus-v0.0.7-b13.vpk > SHA256SUMS.txt)
+      - name: Verify B13 updater can extract root SELF
         run: |
           sudo apt-get update && sudo apt-get install -y zlib1g-dev
-          git init legacy-updater
-          git -C legacy-updater fetch --depth=1 https://github.com/joaopedr00000/plus-vita.git 6835562dfb1ee4f7057e6e9f467e6849d9ecd20d
-          git -C legacy-updater checkout --detach FETCH_HEAD
-          cc -std=c11 -O2 -Wall -Wextra -Werror legacy-updater/vita-client/src/platform/update_package.c legacy-updater/vita-client/tests/test_update_package.c -lz -o /tmp/legacy-unpack
-          /tmp/legacy-unpack "$PWD/dist/VitaPlus-v0.0.7-b12.vpk" /tmp/UpdateStage-12345 ok
+          cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/src/platform/update_package.c vita-client/tests/test_update_package.c -lz -o /tmp/b13-unpack
+          /tmp/b13-unpack "$PWD/dist/VitaPlus-v0.0.7-b13.vpk" /tmp/UpdateStage-12345 ok
+          cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_update_policy.c -o /tmp/update-policy
+          /tmp/update-policy
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-v0.0.7-b12
+          name: VitaPlus-v0.0.7-b13
           path: dist/
           if-no-files-found: error
 
-  publish-beta:
-    # One expressly requested release, never publish arbitrary later pushes.
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Release VitaPlus B12 integrated Remote Play beta with original updater compatibility'
-    needs: [package]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: VitaPlus-v0.0.7-b12
-          path: dist
-      - name: Publish beta only after build and legacy updater validation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -eu
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-          if gh release view v0.0.7-b12 >/dev/null 2>&1; then
-            echo 'Release already exists; refusing to replace its assets.'
-            exit 1
-          fi
-          gh release create v0.0.7-b12 dist/* --target "$GITHUB_SHA" --title "VitaPlus 0.0.7 B12 — Cloud & Remote Play Beta" --notes-file dist/v0.0.7-b12-notes.md --draft --prerelease --latest=false
-          gh release edit v0.0.7-b12 --draft=false --prerelease --latest=false

@@ -31,5 +31,7 @@ int main(void){
     assert(pv_update_eligible(c,d,true,true,false)&&!pv_update_eligible(c,d,false,true,false));
     assert(pv_version_parse("v0.0.7-b8",&c));
     assert(pv_update_eligible(d,c,true,true,false)&&!pv_update_eligible(d,c,false,true,false));
+    assert(pv_update_safe_path("remoteplay.self"));
+    assert(!pv_update_safe_path("other.self")&&!pv_update_safe_path("../remoteplay.self"));
     puts("Update policy tests passed");return 0;
 }
