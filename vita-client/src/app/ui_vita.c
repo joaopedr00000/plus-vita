@@ -442,6 +442,7 @@ static int rp_switch(UiDisplay *d,PlusVitaAppView v,bool remote,bool workers_clo
             sceKernelDelayThread(20000);
         }
     }
+    return 1; /* Defensive fallback; the retry loop normally never returns. */
 }
 #endif
 int plus_vita_app_run(void)
