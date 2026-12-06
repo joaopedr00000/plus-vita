@@ -23,6 +23,8 @@ jobs:
           node tools/generate_tabler_icons.mjs --check
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_rp_waves.c -lm -o /tmp/wave-test
           /tmp/wave-test
+          cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_orbis_background.c -lm -o /tmp/orbis-test
+          /tmp/orbis-test
   cloud:
     runs-on: ubuntu-latest
     container: vitasdk/vitasdk:latest
@@ -98,13 +100,13 @@ jobs:
           path: rp
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta6.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta7.vpk
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
           cp third_party/tabler-icons/LICENSE dist/TABLER-ICONS-LICENSE.txt
-          (cd dist && sha256sum VitaPlus-RemotePlay-Beta6.vpk > SHA256SUMS.txt)
+          (cd dist && sha256sum VitaPlus-RemotePlay-Beta7.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-RemotePlay-Beta6
+          name: VitaPlus-RemotePlay-Beta7
           path: dist/
           if-no-files-found: error

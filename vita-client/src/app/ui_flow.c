@@ -122,9 +122,9 @@ bool plus_vita_ui_flow_tick(PlusVitaUiFlow *flow,uint64_t now_us)
         /* Idle menus only; do not add redraws while a request, gesture or
          * active streaming session owns the UI. Animation time is retained. */
         if(!v.operation&&!flow->touch_held&&!flow->transition_active&&v.screen!=PLUS_VITA_APP_CLOSED&&v.screen!=PLUS_VITA_APP_FONT_COMPARISON){
-            unsigned period=flow->background_period_us?flow->background_period_us:66667u;
-            if(now_us<flow->background_last_us||now_us-flow->background_last_us>=period){
-                flow->background_last_us=now_us;flow->background_ms=(uint32_t)(now_us/1000u);
+            unsigned period=flow->background_period_us;
+            if(period&&(now_us<flow->background_last_us||now_us-flow->background_last_us>=period)){
+                flow->background_last_us=now_us;flow->background_ms=(uint32_t)((now_us-flow->splash_started_us)/1000u);
                 flow->dirty=true;changed=true;
             }
         }

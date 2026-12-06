@@ -25,7 +25,7 @@
 #include <psp2/appmgr.h>
 #include <psp2/io/stat.h>
 #include "../platform/remote_account_link.h"
-#include "rp_waves.h"
+#include "orbis_background.h"
 #endif
 #include <psp2/display.h>
 #include <psp2/kernel/processmgr.h>
@@ -175,7 +175,10 @@ static bool draw(UiDisplay *display, PlusVitaUiFlow *flow)
 	uint64_t painted = plus_vita_latency_now_us();
 	if(painted >= started) plus_vita_diagnostic_ui_sample(PLUS_VITA_UI_DRAW, painted-started);
 #if PLUS_VITA_REMOTEPLAY_BETA
-    if(!view.operation&&painted>=started)flow->background_period_us=pv_wave_period(painted-started);
+    if(!view.operation&&painted>=started&&flow->background_period_us){
+        unsigned next=pv_orbis_period(painted-started);
+        if(!next||next>flow->background_period_us)flow->background_period_us=next;
+    }
 #endif
 	if(view.screen==PLUS_VITA_APP_FONT_COMPARISON && painted>=started && (!view.alternative_font || display->alternative))
 		plus_vita_diagnostic_ui_sample(view.alternative_font ? PLUS_VITA_UI_FONT_B_DRAW : PLUS_VITA_UI_FONT_A_DRAW,painted-started);
@@ -511,7 +514,7 @@ int plus_vita_app_run(void)
 #if PLUS_VITA_FONT_COMPARISON
 	uint32_t capture_buttons=0;
 #endif
-	PlusVitaUiFlow flow = { .app = app, .dirty = true, .covers = covers, .branding=display->branding };
+	PlusVitaUiFlow flow = { .app = app, .dirty = true, .covers = covers, .branding=display->branding, .background_period_us=100000u };
 	uint64_t artwork_epoch = UINT64_MAX;
 	unsigned reported_play_stage=0;
 	bool metadata_reported=false;

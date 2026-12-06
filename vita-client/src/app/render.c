@@ -8,7 +8,7 @@
 #include "custom_theme.h"
 #if PLUS_VITA_REMOTEPLAY_BETA
 #include "tabler_masks.h"
-#include "rp_waves.h"
+#include "orbis_background.h"
 #endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 #include "i18n.h"
@@ -245,58 +245,33 @@ static PvIcon action_icon(PlusVitaAppAction a){
     default:return PV_ICON_COUNT;
     }
 }
-/* Blend a short clipped strip into the existing A8B8G8R8 framebuffer. */
-static void wave_blend(Canvas *d,int x,int y,int w,int h,uint32_t c,unsigned a){
-    if(!a||w<=0||h<=0)return;
-    int x1=x+w,y1=y+h;if(x<0)x=0;if(y<65)y=65;
-    if(x1>WIDTH) x1=WIDTH;
-    if(y1>497) y1=497;
-    /* Exact alpha blend in packed pairs of color lanes. */
-    unsigned rb=c&0x00ff00ffu,g=(c>>8)&255u,ia=256u-a;
-    for(int yy=y;yy<y1;yy++){
-        uint32_t *p=d->pixels+yy*d->pitch;
-        for(int xx=x;xx<x1;xx++){
-            uint32_t old=p[xx];
-            unsigned br=(((old&0x00ff00ffu)*ia+rb*a)>>8)&0x00ff00ffu;
-            unsigned gg=((((old>>8)&255u)*ia+g*a)>>8)<<8;
-            p[xx]=0xff000000u|br|gg;
-        }
+/* Render the original Orbis mesh only when animation/theme changes.
+ * 127.5 KiB cached background; expand each source row once, then copy it
+ * to the next three framebuffer rows. No per-frame texture allocations. */
+static void orbis_background(Canvas *d){
+    static uint32_t cache[PV_ORBIS_W*PV_ORBIS_H];
+    static bool valid,custom;
+    static uint32_t phase,p,s;
+    if(!valid||phase!=d->background_ms||custom!=d->custom||p!=d->primary||s!=d->secondary){
+        pv_orbis_paint(cache,d->background_ms,d->custom,d->primary,d->secondary);
+        phase=d->background_ms;custom=d->custom;p=d->primary;s=d->secondary;valid=true;
     }
-}
-/* Port the original RPS5 five ribbons (same geometry, thickness, speed,
- * fade and dust) with software strip interpolation. No GXM state or blur
- * render targets. Static stack geometry (~1.7 KiB per ribbon). */
-static void rps5_waves(Canvas *d){
-    float ms=(float)d->background_ms;
-    uint32_t colors[]={secondary(d,RGB(185,137,44)),primary(d,RGB(255,207,64)),secondary(d,RGB(160,120,42))};
-    for(unsigned i=0;i<PV_WAVE_COUNT;i++){
-        PvWaveSample col[PV_WAVE_COLS];
-        for(unsigned j=0;j<PV_WAVE_COLS;j++)col[j]=pv_wave_sample(i,-30.0f+(float)j*PV_WAVE_STEP,ms);
-        /* 2-pixel strips sample the original 15 px geometry linearly.
-         * Draw the translucent fill and then its thin highlight. */
-        for(int x=0;x<WIDTH;x+=2){
-            int j=(x+30)/PV_WAVE_STEP;float k=(float)((x+30)%PV_WAVE_STEP)/PV_WAVE_STEP;
-            PvWaveSample a=col[j],b=col[j+1];
-            float yc=a.center+(b.center-a.center)*k,th=a.thickness+(b.thickness-a.thickness)*k;
-            float mid=a.highlight+(b.highlight-a.highlight)*k;
-            unsigned alpha=(unsigned)((a.alpha+(b.alpha-a.alpha)*k)*255.0f);
-            int top=(int)(yc-th*.5f),bottom=(int)(yc+th*.5f);
-            wave_blend(d,x,top,2,bottom-top,colors[i%3],alpha);
-            wave_blend(d,x,(int)(mid-a.line_width*.5f),2,(int)(a.line_width+.5f),MENU_WHITE,(unsigned)(a.line_alpha*pv_wave_fade((float)x)*255.0f));
+    for(int y=0;y<PV_ORBIS_H;y++){
+        uint32_t *row=d->pixels+y*4*d->pitch;
+        for(int x=0;x<PV_ORBIS_W;x++){
+            uint32_t c=cache[y*PV_ORBIS_W+x];
+            row[x*4]=c;row[x*4+1]=c;row[x*4+2]=c;row[x*4+3]=c;
         }
-    }
-    for(unsigned i=0;i<PV_WAVE_DUST;i++){
-        PvWaveDust p=pv_wave_dust(i,ms);int n=p.radius>=1.0f?2:1;
-        wave_blend(d,(int)p.x,(int)p.y,n,n,MENU_WHITE,(unsigned)(p.alpha*255.0f));
+        for(int j=1;j<4;j++)memcpy(row+j*d->pitch,row,WIDTH*sizeof(uint32_t));
     }
 }
 #endif
 static void library_background(Canvas *d)
 {
-	for(int y=0;y<HEIGHT;y++)rectangle(d,0,y,WIDTH,1,RGB(12+y*6/544,12+y*6/544,14+y*6/544));
 #if PLUS_VITA_REMOTEPLAY_BETA
-    rps5_waves(d);
+    orbis_background(d);
 #else
+	for(int y=0;y<HEIGHT;y++)rectangle(d,0,y,WIDTH,1,RGB(12+y*6/544,12+y*6/544,14+y*6/544));
 	/* Two layered gold ribbons: precomputed integer curves, no texture I/O. */
 	for(int x=397;x<960;x++){
 		int delta=x-755;
