@@ -1,0 +1,91 @@
+name: VitaPlus Remote Play beta
+on:
+  push:
+    branches: [experimental/remoteplay-beta]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cloud:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: sh tools/build-vita-curl-mbedtls.sh "$PWD/build/curl-mbedtls"
+      - run: >-
+          cmake -S vita-client -B build/rp -DCMAKE_BUILD_TYPE=Release
+          -DPLUS_VITA_RELEASE_CANDIDATE=ON -DPLUS_VITA_RELEASE_VERSION=v002
+          -DPLUS_VITA_PS5_EXPERIMENTAL=ON -DPLUS_VITA_BETA1=ON -DPLUS_VITA_BETA2=ON -DPLUS_VITA_BETA3=ON
+          -DPLUS_VITA_CURL_ROOT="$PWD/build/curl-mbedtls"
+          -DPLUS_VITA_FINAL_001=ON -DPLUS_VITA_FINAL_002=ON -DPLUS_VITA_FINAL_003=ON
+          -DPLUS_VITA_FINAL_004=ON -DPLUS_VITA_FINAL_005=ON -DPLUS_VITA_FINAL_005_2=ON
+          -DPLUS_VITA_FINAL_007=ON -DPLUS_VITA_TEST_007_B8=ON -DPLUS_VITA_REMOTEPLAY_BETA=ON
+      - run: cmake --build build/rp --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-component
+          path: build/rp/plus_vita_smoke.vpk
+          if-no-files-found: error
+  remote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mauricio-gg/vitaki-vitarps5
+          ref: e0a2fe8da71779c3c9ccb7f7d59a68b4a53c013d
+          submodules: recursive
+          path: remote-source
+          persist-credentials: false
+      - name: Apply VitaPlus Remote Play delta
+        run: |
+          python3 tools/remoteplay/apply.py remote-source
+          git -C remote-source diff --check
+          mkdir -p rp-dist
+          git -C remote-source diff > rp-dist/VitaPlus-RemotePlay.patch
+          git -C remote-source submodule status --recursive > rp-dist/UPSTREAM-SUBMODULES.txt
+          git -C remote-source rev-parse HEAD > rp-dist/UPSTREAM-COMMIT.txt
+          cp remote-source/LICENSES/AGPL-3.0-only-OpenSSL.txt rp-dist/
+      - name: Build LAN-only engine
+        run: |
+          cd remote-source
+          printf '%s\n' 'VITARPS5_ENABLE_VITA_HOLEPUNCH=0' 'VITARPS5_PSN_OAUTH_CLIENT_ID=unused-lan-only' 'VITARPS5_PSN_OAUTH_CLIENT_SECRET=unused-lan-only' 'VITARPS5_LOGGING_DEFAULT_ENABLED=1' > .env.vitaplus-lan
+          VITARPS5_RELEASE_VERSION=0.1.0 bash tools/build.sh --env-file .env.vitaplus-lan
+          cp build/vitarps5.vpk ../rp-dist/remote-component.vpk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remote-component
+          path: rp-dist/
+          if-no-files-found: error
+  package:
+    runs-on: ubuntu-latest
+    needs: [cloud,remote]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cloud-component
+          path: cloud
+      - uses: actions/download-artifact@v4
+        with:
+          name: remote-component
+          path: rp
+      - run: |
+          mkdir -p dist
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta1.vpk
+          cp rp/*.txt rp/*.patch dist/
+          cp docs/REMOTEPLAY_BETA.md dist/
+          (cd dist && sha256sum VitaPlus-RemotePlay-Beta1.vpk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VitaPlus-RemotePlay-Beta1
+          path: dist/
+          if-no-files-found: error

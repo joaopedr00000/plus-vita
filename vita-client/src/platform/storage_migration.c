@@ -126,3 +126,13 @@ bool pv_key_storage_migrate(const char *data){
     if(old_kind==2&&rmdir(old)!=0&&errno!=ENOTEMPTY&&errno!=EEXIST)return false;
     return true;
 }
+
+bool pv_remote_beta_storage(void){
+    const char *root="ux0:data/VitaPlusRemoteBeta";
+    const char *dirs[]={"Account","Cache","Cache/Covers","Cache/Themes","Cache/PS5-Catalog","Wallpapers","Settings","Imports","Logs","Logs/Archive","Captures"};
+    if(!directory(root)||!directory("ur0:data/VitaPlusRemoteBeta"))return false;
+    for(unsigned i=0;i<sizeof(dirs)/sizeof(dirs[0]);i++){
+        char p[CAP];if(!join(p,root,dirs[i])||!directory(p))return false;
+    }
+    return true;
+}

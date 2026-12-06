@@ -3,9 +3,14 @@
 #define PV_STORAGE_PATHS_H
 #if defined(__vita__) && PLUS_VITA_ADAPTIVE_STREAM
 #define PV_NEW_STORAGE 1
+#if PLUS_VITA_REMOTEPLAY_BETA
+#define PV_ROOT "ux0:data/VitaPlusRemoteBeta"
+#define PV_KEY_DIR "ur0:data/VitaPlusRemoteBeta"
+#else
 #define PV_ROOT "ux0:data/VitaPlus"
-#define PV_ACCOUNT_DIR PV_ROOT "/Account"
 #define PV_KEY_DIR "ur0:data/VitaPlus"
+#endif
+#define PV_ACCOUNT_DIR PV_ROOT "/Account"
 #define PV_IMPORT_FILE PV_ROOT "/Imports/plus-vita-auth.json"
 #define PV_CONTROLS_FILE PV_ROOT "/Settings/controls.dat"
 #define PV_THEME_FILE PV_ROOT "/Settings/theme.cfg"

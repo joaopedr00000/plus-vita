@@ -392,7 +392,11 @@ static int migration_failed(void)
 int plus_vita_app_run(void)
 {
 #if PLUS_VITA_ADAPTIVE_STREAM
+#if PLUS_VITA_REMOTEPLAY_BETA
+    if(!pv_remote_beta_storage())return migration_failed();
+#else
     if(!pv_storage_migrate("ux0:data")||!pv_key_storage_migrate("ur0:data"))return migration_failed();
+#endif
 #endif
 	plus_vita_diagnostic_ui_begin();
 	bool log_available = plus_vita_diagnostic_persistence_ok();
@@ -410,7 +414,7 @@ int plus_vita_app_run(void)
 	{ free(display); plus_vita_app_destroy(app); plus_vita_account_close(account); plus_vita_account_close(storage); plus_vita_play_close(play); plus_vita_covers_close(covers); plus_vita_diagnostic_ui_end(); return 1; }
 	if(!display_open(display))
 	{ free(display); plus_vita_app_destroy(app); plus_vita_account_close(account); plus_vita_account_close(storage); plus_vita_play_close(play); plus_vita_covers_close(covers); plus_vita_diagnostic_ui_end(); return 1; }
-#if PLUS_VITA_DIRECT_UPDATER
+#if PLUS_VITA_DIRECT_UPDATER && !PLUS_VITA_REMOTEPLAY_BETA
     bool direct_confirmed=false;
 #endif
 	/* Keep a process-lifetime reference while account HTTP and artwork overlap.
@@ -420,7 +424,13 @@ int plus_vita_app_run(void)
 	bool curl_ready = network_ready && curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
 	bool recovery_ready = plus_vita_recovery_init();
 #if PLUS_VITA_ADAPTIVE_STREAM
-	PvUpdater *updater=pv_updater_create();bool update_checked=false;
+	PvUpdater *updater=
+#if PLUS_VITA_REMOTEPLAY_BETA
+        NULL;
+#else
+        pv_updater_create();
+#endif
+    bool update_checked=false;
 #endif
 	if(curl_ready) covers = PLUS_VITA_ADAPTIVE_STREAM ? plus_vita_covers_create_cached(PV_COVER_DIR) : plus_vita_covers_create();
 	SceCtrlPadInputMode previous_mode = SCE_CTRL_MODE_DIGITAL;
@@ -525,7 +535,7 @@ int plus_vita_app_run(void)
 		if(flow.dirty)
 		{
 			if(!draw(display, &flow)) { result = 1; break; }
-#if PLUS_VITA_DIRECT_UPDATER
+#if PLUS_VITA_DIRECT_UPDATER && !PLUS_VITA_REMOTEPLAY_BETA
             if(!direct_confirmed){pv_direct_confirm();direct_confirmed=true;}
 #endif
 			uint64_t shown = plus_vita_latency_now_us();
@@ -830,10 +840,16 @@ int plus_vita_app_run(void)
 	if(recovery_ready) plus_vita_recovery_fini();
 	bool display_closed=display_close(display);
     if(display_closed) free(display);
-#if PLUS_VITA_DIRECT_UPDATER
+#if PLUS_VITA_DIRECT_UPDATER && !PLUS_VITA_REMOTEPLAY_BETA
     if(!account_closed||!storage_closed||!play_closed||!covers_closed||!display_closed)pv_direct_cancel_pending();
 #endif
 	plus_vita_diagnostic_ui_end();
+#if PLUS_VITA_REMOTEPLAY_BETA
+    if(flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY){
+        if(!account_closed||!storage_closed||!play_closed||!covers_closed||!display_closed)return 1;
+        return 73;
+    }
+#endif
 	/* On failed scanout restoration leave its buffers alive until process exit. */
 	return result;
 }

@@ -123,6 +123,17 @@ static void welcome(PlusVitaApp *app)
 		app->view.action_count = 5;
 		if(app->view.selected >= 5) app->view.selected = 0;
 	}
+#if PLUS_VITA_REMOTEPLAY_BETA
+    size_t slot=app->view.action_count-1;
+    app->view.actions[slot+1]=app->view.actions[slot];
+    app->view.actions[slot]=(PlusVitaAppButton){PLUS_VITA_ACTION_REMOTEPLAY,"Remote Play (PS4 / PS5)",64,0,500,38};
+    app->view.action_count++;
+    for(size_t j=0;j<app->view.action_count;j++){
+        app->view.actions[j].y=244+(int)j*42;
+        app->view.actions[j].height=38;
+    }
+    if(app->view.selected>=app->view.action_count)app->view.selected=0;
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
     if(app->update.state==PV_UP_AVAILABLE)
         for(size_t j=0;j<app->view.action_count;j++)if(app->view.actions[j].id==PLUS_VITA_ACTION_SETTINGS)app->view.actions[j].label="Updates available - Settings";
@@ -1962,6 +1973,12 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 			if(view->screen == PLUS_VITA_APP_ERROR && !app->connected) setup_view(app);
 			else welcome(app);
 		}
+#if PLUS_VITA_REMOTEPLAY_BETA
+        else if(action==PLUS_VITA_ACTION_REMOTEPLAY&&view->screen==PLUS_VITA_APP_WELCOME&&!view->operation){
+            *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
+            effect.kind=PLUS_VITA_EFFECT_REMOTEPLAY;
+        }
+#endif
 		else if(action == PLUS_VITA_ACTION_EXIT)
 		{
 			if(view->screen == PLUS_VITA_APP_EXIT_CONFIRM)

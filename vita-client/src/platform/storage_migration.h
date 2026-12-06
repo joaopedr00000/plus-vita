@@ -6,4 +6,5 @@
 bool pv_storage_migrate(const char *data);
 /* Internal partition: only the two explicitly named vault key files. */
 bool pv_key_storage_migrate(const char *data);
+bool pv_remote_beta_storage(void);
 #endif
