@@ -50,4 +50,85 @@ edit("vita/src/main.c",'  LOGD("Finalization mutex destroyed");','''  LOGD("Fina
   sceKernelExitProcess(1);''')
 edit("vita/src/main.c","  sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, 1);\n}","  sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, 1);\n  return 0;\n}")
 edit("vita/src/main.c","  vita_init();","  if (vita_init() != 0) return 1;")
+# VitaPlus charcoal/gold visual identity in all of the existing remote screens.
+theme_file=root/"vita/src/ui/ui_theme.c"
+theme=theme_file.read_text()
+theme=theme.replace('#include "context.h"','#include "context.h"\n#include <stdio.h>\n#include <string.h>')
+start=theme.index("const UiTheme *ui_theme_current(void) {")
+theme=theme[:start]+'''const UiTheme *ui_theme_current(void) {
+  /* One stable palette pointer, matching the cloud UI's charcoal / gold.
+   * Read only the shared theme file; no accounts or other settings. */
+  static UiTheme pv;
+  static bool initialized=false;
+  if(!initialized){
+    pv=THEMES[VITA_THEME_GRAPHITE];
+    pv.wave_top=(UiRgb){12,12,14};pv.wave_mid=(UiRgb){18,18,20};
+    pv.wave_bottom=(UiRgb){25,25,27};
+    pv.ink=(UiRgb){10,10,12};pv.wash=(UiRgb){16,16,18};
+    pv.deep=(UiRgb){29,30,33};pv.deep_edge=(UiRgb){85,85,91};
+    pv.glyph_bg_a=pv.wave_top;pv.glyph_bg_b=pv.wave_bottom;
+    UiRgb primary={255,207,64},secondary={185,137,44};
+    FILE *f=fopen("ux0:data/VitaPlusRemoteBeta/Settings/theme.cfg","rb");
+    if(f){
+      unsigned mode=0,p=0,s=0;char a[8]={0},b[8]={0},extra;
+      int n=fscanf(f,"%u %7s %7s %c",&mode,a,b,&extra);fclose(f);
+      const char *hex="0123456789abcdefABCDEF";
+      if(n==3&&mode==1&&strlen(a)==6&&strlen(b)==6&&
+          strspn(a,hex)==6&&strspn(b,hex)==6&&sscanf(a,"%x",&p)==1&&sscanf(b,"%x",&s)==1){
+        primary=(UiRgb){p>>16,(p>>8)&255,p&255};
+        secondary=(UiRgb){s>>16,(s>>8)&255,s&255};
+      }
+    }
+    pv.accent=primary;pv.accent_hi=primary;pv.halo=primary;
+    pv.ribbon_1=secondary;pv.ribbon_2=secondary;pv.ribbon_3=primary;pv.horizon=secondary;
+    initialized=true;
+  }
+  return &pv;
+}
+'''
+theme_file.write_text(theme)
+edit("vita/src/config.c","cfg->theme = VITA_THEME_OCEAN;","cfg->theme = VITA_THEME_GRAPHITE;") if False else None
+# Use shared visual palette, preserve upstream geometry/interaction.
+edit("vita/src/ui/ui_top_bar.c",'''  if (!vita_rps5_logo)
+    return 0;
+  const float scale = (float)UI_TOPBAR_H / (float)vita2d_texture_get_height(vita_rps5_logo);
+  vita2d_draw_texture_tint_scale(vita_rps5_logo, (float)UI_MARGIN_X, (float)UI_TOP_Y, scale, scale,
+''','''  ui_text_draw_face_centered_v(UI_FACE_T28, UI_MARGIN_X, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT, "VitaPlus");
+  return 145;
+#if 0
+  const float scale = (float)UI_TOPBAR_H / (float)vita2d_texture_get_height(vita_rps5_logo);
+  vita2d_draw_texture_tint_scale(vita_rps5_logo, (float)UI_MARGIN_X, (float)UI_TOP_Y, scale, scale,
+''')
+edit("vita/src/ui/ui_top_bar.c","  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);","  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);\n#endif")
+edit("vita/src/ui/ui_top_bar.c","void ui_top_bar_draw(const char *banner_reason) {",'''void ui_top_bar_draw(const char *banner_reason) {
+  vita2d_draw_rectangle(0,0,960,64,RGBA8(16,16,18,255));
+  vita2d_draw_rectangle(0,63,960,1,RGBA8(105,105,109,255));''')
+edit("vita/src/ui/ui_hint_row.c","void ui_hint_row_draw(const UiHintLayout *layout) {",'''void ui_hint_row_draw(const UiHintLayout *layout) {
+  vita2d_draw_rectangle(0,497,960,47,RGBA8(10,10,12,255));
+  vita2d_draw_rectangle(0,497,960,1,RGBA8(105,105,109,255));''')
+# Early boot logging before discovery and UI. Failures return to the existing selector.
+edit("vita/src/main.c","static int vita_init() {",'''static void pv_boot_trace(const char *stage,int rc){
+  sceIoMkdir("ux0:data/VitaPlusRemotePlay",0777);
+  FILE *f=fopen("ux0:data/VitaPlusRemotePlay/RemotePlay-Boot.log","a");
+  if(f){fprintf(f,"%s code=0x%08X\\n",stage,(unsigned)rc);fflush(f);fclose(f);}
+}
+static int vita_init() {''')
+edit("vita/src/main.c","  if (vita_init() != 0) return 1;",'''  pv_boot_trace("engine.enter",0);
+  int init_result=vita_init();
+  pv_boot_trace("engine.init",init_result);
+  if(init_result!=0){
+    int rc=sceAppMgrLoadExec("app0:eboot.bin",NULL,NULL);
+    pv_boot_trace("selector.return",rc);
+    return 1;
+  }''')
+edit("vita/src/main.c","  vita_chiaki_init_context();",'''  if(!vita_chiaki_init_context()){
+    pv_boot_trace("context.failed",1);
+    sceAppMgrLoadExec("app0:eboot.bin",NULL,NULL);
+    return 1;
+  }
+  pv_boot_trace("context.ready",0);''')
+edit("vita/src/main.c","      sceKernelExitProcess(err);",'''      pv_boot_trace("discovery.failed",err);
+      /* Keep the UI available for manual IP entry and discovery retry. */''')
+edit("vita/src/main.c",'  LOGD("Starting to draw UI");','  pv_boot_trace("ui.enter",0);\n  LOGD("Starting to draw UI");')
+edit("vita/src/main.c","  config_writer_flush();","  stop_discovery();\n  config_writer_flush();")
 print("Pinned local Remote Play patch applied")

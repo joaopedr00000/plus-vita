@@ -22,16 +22,16 @@ def identity(z):
 with zipfile.ZipFile(sys.argv[1]) as cloud,zipfile.ZipFile(sys.argv[2]) as rp:
     c=entries(cloud);r=entries(rp)
     assert identity(cloud)[b"TITLE_ID"]==b"VTRP00001"
-    assert identity(cloud)[b"APP_VER"]==b"00.02"
+    assert identity(cloud)[b"APP_VER"]==b"00.03"
     assert identity(rp)[b"TITLE_ID"]==b"VRPS50001"
     assert "eboot.bin" in c and "eboot.bin" in r
     assert "assets/psn-ca-bundle.pem" in r
-    assert not any(n.startswith("remoteplay/") for n in c)
+    assert not any(n.startswith("remoteplay/") or n=="remoteplay.self" for n in c)
     with zipfile.ZipFile(sys.argv[3],"w",zipfile.ZIP_DEFLATED) as out:
         for n in sorted(c):out.writestr(n,cloud.read(n))
-        out.writestr("remoteplay/remoteplay.self",rp.read("eboot.bin"))
+        out.writestr("remoteplay.self",rp.read("eboot.bin"))
         for n in sorted(r):
             if n.startswith("assets/"):out.writestr("remoteplay/"+n,rp.read(n))
 with zipfile.ZipFile(sys.argv[3]) as z:
     entries(z);assert identity(z)[b"TITLE_ID"]==b"VTRP00001"
-    assert z.getinfo("remoteplay/remoteplay.self").file_size>0
+    assert z.getinfo("remoteplay.self").file_size>0

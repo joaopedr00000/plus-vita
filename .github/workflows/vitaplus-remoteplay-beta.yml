@@ -92,12 +92,12 @@ jobs:
           path: rp
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta2.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-RemotePlay-Beta3.vpk
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
-          (cd dist && sha256sum VitaPlus-RemotePlay-Beta2.vpk > SHA256SUMS.txt)
+          (cd dist && sha256sum VitaPlus-RemotePlay-Beta3.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-RemotePlay-Beta2
+          name: VitaPlus-RemotePlay-Beta3
           path: dist/
           if-no-files-found: error

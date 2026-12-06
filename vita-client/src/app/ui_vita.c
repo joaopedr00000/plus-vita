@@ -21,6 +21,10 @@
 #include "comparison_capture.h"
 #endif
 #include <psp2/ctrl.h>
+#if PLUS_VITA_REMOTEPLAY_BETA
+#include <psp2/appmgr.h>
+#include <psp2/io/stat.h>
+#endif
 #include <psp2/display.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
@@ -389,6 +393,57 @@ static int migration_failed(void)
     return 1;
 }
 #endif
+#if PLUS_VITA_REMOTEPLAY_BETA
+/* Keep the last scanout allocated until the OS replaces this process.
+ * A failed restoration is NOT a reason to skip LoadExec. In case LoadExec
+ * returns, the same working display can show an actionable error. */
+static void rp_trace(const char *stage,int code){
+    FILE *f=fopen(PV_ROOT "/Logs/RemotePlay-Handoff.log","a");
+    if(f){fprintf(f,"%s code=0x%08X\n",stage,(unsigned)code);fflush(f);fclose(f);}
+}
+static int rp_switch(UiDisplay *d,PlusVitaAppView v,bool remote,bool workers_closed){
+    bool retry_remote=remote&&workers_closed;
+    int code=0;
+    rp_trace("handoff.begin",(remote?1:0)|(workers_closed?2:0));
+    for(;;){
+        if(retry_remote){
+            SceIoStat st={0};
+            code=sceIoGetstat("app0:remoteplay.self",&st);
+            rp_trace("remote.stat",code);
+            if(code>=0&&st.st_size>0){
+                rp_trace("remote.loadexec",0);
+                code=sceAppMgrLoadExec("app0:remoteplay.self",NULL,NULL);
+                rp_trace("remote.loadexec.return",code);
+            }else if(code>=0)code=-1;
+        }else if(workers_closed||!remote){
+            rp_trace("selector.loadexec",0);
+            code=sceAppMgrLoadExec("app0:eboot.bin",NULL,NULL);
+            rp_trace("selector.loadexec.return",code);
+        }else code=-2;
+        char body[320];
+        snprintf(body,sizeof(body),"Remote Play could not start.\nError: 0x%08X\nX: retry  /  O: return to mode selection\nLog: VitaPlusRemoteBeta/Logs/RemotePlay-Handoff.log",(unsigned)code);
+        v.screen=PLUS_VITA_APP_ERROR;v.title="Remote Play";v.subtitle="VITAPLUS";v.body=body;
+        v.hint="X  Select     O  Back";v.detail=NULL;v.diagnostic=NULL;v.operation=0;
+        v.action_count=0;v.list_total=v.list_count=0;v.selected=0;v.library_logo=d->library_logo;
+        plus_vita_app_paint(d->font,d->pixels[d->back],PITCH,&v);
+        SceDisplayFrameBuf fb={.size=sizeof(fb),.base=d->pixels[d->back],.pitch=PITCH,.pixelformat=SCE_DISPLAY_PIXELFORMAT_A8B8G8R8,.width=WIDTH,.height=HEIGHT};
+        if(sceDisplaySetFrameBuf(&fb,SCE_DISPLAY_SETBUF_NEXTFRAME)>=0){d->displayed=true;sceDisplayWaitSetFrameBuf();d->back^=1u;}
+        bool released=false;
+        for(;;){
+            SceCtrlData pad={0};
+            if(sceCtrlPeekBufferPositive(0,&pad,1)>0){
+                if(!(pad.buttons&(SCE_CTRL_CROSS|SCE_CTRL_CIRCLE)))released=true;
+                else if(released){
+                    if(pad.buttons&SCE_CTRL_CIRCLE){remote=false;retry_remote=false;workers_closed=true;}
+                    else if(!workers_closed){remote=false;retry_remote=false;workers_closed=true;}
+                    break;
+                }
+            }
+            sceKernelDelayThread(20000);
+        }
+    }
+}
+#endif
 int plus_vita_app_run(void)
 {
 #if PLUS_VITA_ADAPTIVE_STREAM
@@ -466,6 +521,9 @@ int plus_vita_app_run(void)
 #endif
 	plus_vita_ui_flow_start(&flow,display->branding,plus_vita_latency_now_us(),log_available);
 	int result = 0;
+#if PLUS_VITA_REMOTEPLAY_BETA
+    PlusVitaAppEffectKind switch_kind=PLUS_VITA_EFFECT_NONE;
+#endif
 	uint64_t previous_poll = 0, last_report = plus_vita_latency_now_us();
 	while(plus_vita_app_view(app).screen != PLUS_VITA_APP_CLOSED)
 	{
@@ -592,6 +650,13 @@ int plus_vita_app_run(void)
 		} else if(touched)
 			input_changed|=handle_input(&flow,account,play,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_TOUCH_CANCEL});
 		flow.dirty = flow.dirty || input_changed;
+#if PLUS_VITA_REMOTEPLAY_BETA
+        if(flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY||flow.pending.kind==PLUS_VITA_EFFECT_MODE_SELECT){
+            switch_kind=flow.pending.kind;
+            rp_trace("mode.selected",(int)switch_kind);
+            break;
+        }
+#endif
 		if(input_changed && !flow.input_since) flow.input_since = polled;
 		if(!input_changed && !flow.splash_active && flow.pending.kind != PLUS_VITA_EFFECT_NONE
 			&& (!storage_effect(flow.pending.kind) || plus_vita_account_idle(storage)))
@@ -836,6 +901,17 @@ int plus_vita_app_run(void)
 		if(curl_ready) curl_global_cleanup();
 		if(network_ready && network_owned) plus_vita_network_fini();
 	} /* A live cancelled worker retains its resources until process exit. */
+#if PLUS_VITA_REMOTEPLAY_BETA
+    if(switch_kind==PLUS_VITA_EFFECT_REMOTEPLAY||switch_kind==PLUS_VITA_EFFECT_MODE_SELECT){
+        PlusVitaAppView switch_view=plus_vita_app_view(app);
+        bool closed=account_closed&&storage_closed&&play_closed&&covers_closed;
+        rp_trace("workers.closed",(account_closed?1:0)|(storage_closed?2:0)|(play_closed?4:0)|(covers_closed?8:0));
+        plus_vita_app_destroy(app);
+        if(recovery_ready)plus_vita_recovery_fini();
+        plus_vita_diagnostic_ui_end();
+        return rp_switch(display,switch_view,switch_kind==PLUS_VITA_EFFECT_REMOTEPLAY,closed);
+    }
+#endif
 	plus_vita_app_destroy(app);
 	if(recovery_ready) plus_vita_recovery_fini();
 	bool display_closed=display_close(display);
@@ -844,12 +920,6 @@ int plus_vita_app_run(void)
     if(!account_closed||!storage_closed||!play_closed||!covers_closed||!display_closed)pv_direct_cancel_pending();
 #endif
 	plus_vita_diagnostic_ui_end();
-#if PLUS_VITA_REMOTEPLAY_BETA
-    if(flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY||flow.pending.kind==PLUS_VITA_EFFECT_MODE_SELECT){
-        if(!account_closed||!storage_closed||!play_closed||!covers_closed||!display_closed)return 1;
-        return flow.pending.kind==PLUS_VITA_EFFECT_REMOTEPLAY?73:74;
-    }
-#endif
 	/* On failed scanout restoration leave its buffers alive until process exit. */
 	return result;
 }

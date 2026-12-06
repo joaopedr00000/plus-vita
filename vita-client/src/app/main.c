@@ -24,12 +24,6 @@ int main(void)
         if(pv_direct_commit_pending())result=0;
 #endif
     }
-#if PLUS_VITA_REMOTEPLAY_BETA
-    if(result==73||result==74){
-        sceAppMgrLoadExec(result==73?"app0:remoteplay/remoteplay.self":"app0:eboot.bin",NULL,NULL);
-        result=1;
-    }
-#endif
 	sceKernelExitProcess(result);
 	return result;
 }
