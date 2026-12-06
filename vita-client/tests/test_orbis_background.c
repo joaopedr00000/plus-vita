@@ -18,6 +18,17 @@ int main(void){
     pv_orbis_paint(a+1,0,true,0xff40c0ff,0xff305080);
     pv_orbis_paint(b+1,0,false,0,0);
     assert(memcmp(a+1,b+1,PV_ORBIS_W*PV_ORBIS_H*4));
+    /* Default theme must exactly equal the explicit canonical gold palette. */
+    pv_orbis_paint(a+1,9000,false,0,0);
+    pv_orbis_paint(b+1,9000,true,pv_theme_pixel(PV_PRIMARY_DEFAULT),pv_theme_pixel(PV_SECONDARY_DEFAULT));
+    assert(!memcmp(a+1,b+1,PV_ORBIS_W*PV_ORBIS_H*4));
+    for(unsigned i=1;i<=PV_ORBIS_W*PV_ORBIS_H;i++){
+        unsigned r=a[i]&255u,g=(a[i]>>8)&255u,blue=(a[i]>>16)&255u;
+        assert(r>=g&&g>=blue);
+    }
+    /* Custom colors are honored, rather than forcing the default gold. */
+    pv_orbis_paint(b+1,9000,true,pv_theme_pixel(0x40a0ffu),pv_theme_pixel(0x2050b0u));
+    assert(memcmp(a+1,b+1,PV_ORBIS_W*PV_ORBIS_H*4));
     assert(pv_orbis_period(1000)==100000&&pv_orbis_period(25000)==250000&&pv_orbis_period(45000)==0);
     return 0;
 }

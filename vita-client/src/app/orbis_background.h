@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <math.h>
 #include <stdbool.h>
+#include "custom_theme.h"
 /* Port of VitaOrbis native/src/main.c ribbon() and backdrop(), pinned at
  * joaopedr00000/MyShell-PS4theme 7cec6814c2e92e93211e39d7532da2da61e74bb2.
  * Original home scene, not the intro/video. Preserve curve, motion and
@@ -79,18 +80,25 @@ static inline void pv_orbis_triangle(uint32_t *dst,PvOrbisVertex a,PvOrbisVertex
     }
 }
 static inline void pv_orbis_paint(uint32_t *dst,uint32_t ms,bool custom,uint32_t primary,uint32_t secondary){
-    uint32_t top=custom?pv_orbis_mix(pv_orbis_rgb(8,12,22),secondary,100):pv_orbis_rgb(5,79,173);
-    uint32_t bottom=custom?pv_orbis_mix(pv_orbis_rgb(3,7,16),secondary,40):pv_orbis_rgb(3,43,126);
+    /* Keep the Orbis motion, never its fixed blue palette. Theme constants
+     * are RGB; the painter expects Vita A8B8G8R8 pixels. Resolve defaults
+     * here so every caller, including the recovery screen, uses the theme. */
+    if(!custom){
+        primary=pv_theme_pixel(PV_PRIMARY_DEFAULT);
+        secondary=pv_theme_pixel(PV_SECONDARY_DEFAULT);
+    }
+    uint32_t top=pv_orbis_mix(pv_orbis_rgb(14,14,16),secondary,38);
+    uint32_t bottom=pv_orbis_mix(pv_orbis_rgb(10,10,12),secondary,16);
     for(int y=0;y<PV_ORBIS_H;y++){
         uint32_t c=pv_orbis_mix(top,bottom,(unsigned)y*256u/(PV_ORBIS_H-1));
-        if(y<65)c=pv_orbis_mix(c,custom?primary:pv_orbis_rgb(13,102,216),38u*(65u-(unsigned)y)/65u);
+        if(y<65)c=pv_orbis_mix(c,primary,16u*(65u-(unsigned)y)/65u);
         for(int x=0;x<PV_ORBIS_W;x++)dst[y*PV_ORBIS_W+x]=c;
     }
     for(int layer=0;layer<2;layer++){
         PvOrbisVertex v[PV_ORBIS_N][PV_ORBIS_BANDS+1];
         pv_orbis_mesh((float)ms*.001f,layer,v);
         for(int j=0;j<PV_ORBIS_BANDS;j++){
-            uint32_t ink=custom?pv_orbis_mix(secondary,primary,(unsigned)(j+1)*51u):pv_orbis_mix(pv_orbis_rgb(38,133,245),pv_orbis_rgb(82,186,255),(unsigned)(j+1)*51u);
+            uint32_t ink=pv_orbis_mix(secondary,primary,(unsigned)(j+1)*51u);
             for(int i=0;i<PV_ORBIS_N-1;i++){
                 pv_orbis_triangle(dst,v[i][j],v[i][j+1],v[i+1][j],ink);
                 pv_orbis_triangle(dst,v[i][j+1],v[i+1][j+1],v[i+1][j],ink);
