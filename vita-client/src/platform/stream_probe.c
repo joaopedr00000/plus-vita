@@ -195,6 +195,8 @@ typedef struct plus_vita_stream_probe_t
 	unsigned int queue_count;
 	unsigned int queue_peak;
 	unsigned profile_kbps, local_queue_resyncs,options;
+	PvCadence gv_cadence;
+	unsigned gv_queue8_frames,gv_catchup_skips;
 	uint64_t video_rx_bytes;
 	unsigned int incomplete_frames;
 	unsigned int stale_packets;
@@ -787,7 +789,11 @@ static ChiakiErrorCode probe_video_submit(PlusVitaStreamProbe *probe,
 	#if PLUS_VITA_ADAPTIVE_STREAM
 	/* Drop the entire pending reference chain only with an explicit IDR recovery.
 	 * Never feed dependent P frames after local backlog discard. */
-	if(!probe->capture_only && probe->video_decoded_frame && probe->queue_count>=pv_profile_queue(probe->profile_kbps) && !probe->awaiting_recovery_idr) {
+	if(!probe->capture_only)pv_cadence_observe(&probe->gv_cadence,assembly->first_packet_us);
+	bool gv_fast=pv_opt(probe->options,PV_OPT_VIDEO_CATCHUP)&&pv_cadence_60(&probe->gv_cadence);
+	unsigned gv_limit=pv_b429_queue(pv_profile_queue(probe->profile_kbps),gv_fast);
+	if(gv_fast)probe->gv_queue8_frames++;
+	if(!probe->capture_only && probe->video_decoded_frame && probe->queue_count>=gv_limit && !probe->awaiting_recovery_idr) {
 		while(probe->queue_count) {
 			free(probe->queue[probe->queue_head].data);
 			memset(&probe->queue[probe->queue_head],0,sizeof(probe->queue[0]));
@@ -2169,9 +2175,14 @@ static ChiakiErrorCode probe_visible_preview(PlusVitaStreamProbe *probe,
 #if PLUS_VITA_ADAPTIVE_STREAM
 			uint64_t present_now=sceKernelGetProcessTimeWide();
 			uint64_t oldest=probe->queue_count?probe->queue[probe->queue_head].enqueued_us:present_now;
-			if(pv_opt(probe->options,PV_OPT_VIDEO_CATCHUP))show=pv_present_due(probe->queue_count,present_now>=oldest?present_now-oldest:0,
-				present_now/1000u>=shown.last_display?present_now/1000u-shown.last_display:0,
-				recovery_output||!shown.displayed);
+			if(pv_opt(probe->options,PV_OPT_VIDEO_CATCHUP)){
+				uint64_t age=present_now>=oldest?present_now-oldest:0;
+				uint64_t since=present_now/1000u>=shown.last_display?present_now/1000u-shown.last_display:0;
+				if(pv_cadence_60(&probe->gv_cadence)){
+					show=pv_b429_present(probe->queue_count,age,since,recovery_output||!shown.displayed);
+					if(!show)probe->gv_catchup_skips++;
+				}else show=pv_present_due(probe->queue_count,age,since,recovery_output||!shown.displayed);
+			}
 #endif
 			if(show)
 			{
@@ -2211,6 +2222,7 @@ chiaki_mutex_unlock(&probe->mutex);
 				probe->queue_count, (unsigned long long)queue_wait_us,
 				(unsigned long long)(shown.first_display ? sceKernelGetProcessTimeWide() / 1000u - shown.first_display : 0));
 	}
+	CHIAKI_LOGI(probe->log,"GreenVita B429 cloud queue8_aus=%u catchup_presentation_skips=%u",probe->gv_queue8_frames,probe->gv_catchup_skips);
 	/* Retire any confirmed final scanout before final timing is recorded. */
 	if(err==CHIAKI_ERR_SUCCESS&&present.slots.pending>=0)err=probe_finish_presentation(probe,&present,&shown);
 	/* Stop accepting media before restoring/freeing display buffers. */

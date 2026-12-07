@@ -17,6 +17,21 @@ for p in list((root/"vita/src").rglob("*.c"))+list((root/"vita/include").rglob("
 edit("vita/src/config.c","cfg->fps = CHIAKI_VIDEO_FPS_PRESET_30;","cfg->fps = CHIAKI_VIDEO_FPS_PRESET_60;")
 edit("vita/src/config.c","cfg->latency_mode = VITA_LATENCY_MODE_MAX;","cfg->latency_mode = VITA_LATENCY_MODE_BALANCED;")
 edit("vita/src/psn_auth.c","return context.config.psn_remoteplay_enabled;","return false; /* Local pairing beta, no PSN OAuth */")
+# GreenVita B429 burst headroom; eight occupied slots at requested 60 FPS,
+# retain the original three at 30 FPS. No added startup buffering or feed wait.
+# The consumer-owned slot remains counted until decode finishes.
+edit("vita/src/video.c","#define DECODE_QUEUE_DEPTH 4", "#define DECODE_QUEUE_DEPTH 9")
+edit("vita/src/video.c","static size_t decode_q_tail = 0;", """static size_t decode_q_tail = 0;
+static bool pv_decode_queue_full(void) {
+  size_t occupied=(decode_q_tail+DECODE_QUEUE_DEPTH-decode_q_head)%DECODE_QUEUE_DEPTH;
+  size_t limit=context.config.fps==CHIAKI_VIDEO_FPS_PRESET_60?8u:3u;
+  return occupied>=limit;
+}""")
+p=root/"vita/src/video.c"
+s=p.read_text()
+anchor="((decode_q_tail + 1) % DECODE_QUEUE_DEPTH) == decode_q_head"
+assert s.count(anchor)==2
+p.write_text(s.replace(anchor,"pv_decode_queue_full()"))
 # Preserve consumer-owned ring slot. Reject incoming AU, report failure upstream.
 edit("vita/src/video.c",'''    /* Still full after timeout — drop the oldest slot to make room. */
     LOGD("VIDEO: decode queue full, dropping oldest frame (drops=%u)", decode_queue_drops + 1);

@@ -18,6 +18,8 @@ jobs:
         run: |
           cc -std=c11 -O1 -Wall -Wextra -Werror -DPLUS_VITA_REMOTEPLAY_BETA=1 -DPLUS_VITA_ADAPTIVE_STREAM=1 -DPLUS_VITA_PS5_EXPERIMENTAL=1 -DPLUS_VITA_LAN_LOGIN=1 -DPLUS_VITA_ACCOUNT_VAULT=1 -Ivita-client/src/app -Iexternal/json-c -I/usr/include/json-c vita-client/src/app/app.c vita-client/src/platform/control_layout.c vita-client/src/app/utf8.c vita-client/src/platform/credential.c vita-client/tests/test_remoteplay_mode.c -ljson-c -o /tmp/mode-test
           /tmp/mode-test
+          cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_adaptive_stream.c -o /tmp/adaptive-stream
+          /tmp/adaptive-stream
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_remote_account_link.c -o /tmp/account-link-test
           /tmp/account-link-test
           node tools/generate_tabler_icons.mjs --check
@@ -103,24 +105,24 @@ jobs:
           path: rp
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b13.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b14.vpk
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
-          printf "%s\n" "B13 launch test: manually install VPK over B12; no public release. Root SELF and path fallback. Back up data first." > dist/B13-TEST.txt
+          printf "%s\n" "B14 latency lab: manual install over B13, no public release. Compare cloud and LAN Remote Play with B13; back up data first." > dist/B14-TEST.txt
           cp release/THIRD_PARTY_NOTICES.md dist/
           cp third_party/tabler-icons/LICENSE dist/TABLER-ICONS-LICENSE.txt
-          (cd dist && sha256sum VitaPlus-v0.0.7-b13.vpk > SHA256SUMS.txt)
-      - name: Verify B13 updater can extract root SELF
+          (cd dist && sha256sum VitaPlus-v0.0.7-b14.vpk > SHA256SUMS.txt)
+      - name: Verify B14 updater can extract root SELF
         run: |
           sudo apt-get update && sudo apt-get install -y zlib1g-dev
-          cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/src/platform/update_package.c vita-client/tests/test_update_package.c -lz -o /tmp/b13-unpack
-          /tmp/b13-unpack "$PWD/dist/VitaPlus-v0.0.7-b13.vpk" /tmp/UpdateStage-12345 ok
+          cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/src/platform/update_package.c vita-client/tests/test_update_package.c -lz -o /tmp/b14-unpack
+          /tmp/b14-unpack "$PWD/dist/VitaPlus-v0.0.7-b14.vpk" /tmp/UpdateStage-12345 ok
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_update_policy.c -o /tmp/update-policy
           /tmp/update-policy
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-v0.0.7-b13
+          name: VitaPlus-v0.0.7-b14
           path: dist/
           if-no-files-found: error
 

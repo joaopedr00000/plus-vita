@@ -41,5 +41,12 @@ int main(void){
  assert(!pv_audio_discontinuity(100000,349999)&&pv_audio_discontinuity(100000,350000));
  assert(pv_audio_discontinuity(100000,1440000));
  assert(!pv_wifi_expired(100,1899)&&pv_wifi_expired(100,1900)&&!pv_wifi_expired(100,99));
+ PvCadence cadence={0};
+ for(unsigned i=0;i<9;i++)pv_cadence_observe(&cadence,100000u+i*16667u);
+ assert(pv_cadence_60(&cadence)&&pv_b429_queue(4,true)==8&&pv_b429_queue(6,false)==6);
+ pv_cadence_observe(&cadence,cadence.last_us+33333u);assert(!pv_cadence_60(&cadence));
+ assert(pv_b429_present(2,16666,1,false)&&!pv_b429_present(2,16667,1,false));
+ assert(pv_b429_present(2,100000,50,false)&&pv_b429_present(2,100000,0,true));
+ assert(pv_b429_present(0,100000,0,false));
  puts("adaptive streaming policy passed");return 0;
 }

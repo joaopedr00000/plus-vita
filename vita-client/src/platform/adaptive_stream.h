@@ -13,6 +13,25 @@ static inline unsigned pv_profile_reorder_initial(unsigned v){return v==6000?120
 static inline unsigned pv_audio_block(unsigned v){return v==6000?512:960;}
 static inline unsigned pv_profile_audio(unsigned v){return v==6000||v==10000?8:10;}
 static inline unsigned pv_profile_queue(unsigned v){return v==6000?4:v==10000?6:8;}
+/* GreenVita B429-inspired burst allowance, independent implementation.
+ * Require repeated plausible first-packet intervals, not a requested FPS. */
+typedef struct {uint64_t last_us;unsigned fast_samples;} PvCadence;
+static inline void pv_cadence_observe(PvCadence *c,uint64_t stamp){
+    if(!stamp)return;
+    if(c->last_us&&stamp<=c->last_us){c->fast_samples=0;return;}
+    uint64_t delta=c->last_us?stamp-c->last_us:0;
+    c->last_us=stamp;
+    if(delta>=13000&&delta<=21000){if(c->fast_samples<8)c->fast_samples++;}
+    else if(delta>=26000||delta<8000)c->fast_samples=0;
+    else if(c->fast_samples)c->fast_samples--;
+}
+static inline bool pv_cadence_60(const PvCadence *c){return c->fast_samples>=8;}
+static inline unsigned pv_b429_queue(unsigned base,bool fast){return fast&&base<8?8:base;}
+static inline bool pv_b429_present(unsigned queued,uint64_t oldest_us,uint64_t since_ms,bool first_or_recovery){
+    /* No deliberate buffering: only suppress already-decoded presentation
+     * when at least one subsequent AU has waited a full 60Hz period. */
+    return first_or_recovery||!queued||since_ms>=50||oldest_us<16667u;
+}
 static inline unsigned pv_reorder_adjust(unsigned base,unsigned current,unsigned saved,unsigned expired){
     unsigned max=base==4000?20000:base==8000?26000:30000;
     if(current<base)current=base;
