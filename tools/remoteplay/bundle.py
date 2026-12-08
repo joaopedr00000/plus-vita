@@ -22,7 +22,7 @@ def identity(z):
 with zipfile.ZipFile(sys.argv[1]) as cloud,zipfile.ZipFile(sys.argv[2]) as rp:
     c=entries(cloud);r=entries(rp)
     assert identity(cloud)[b"TITLE_ID"]==b"PLVTB0001"
-    assert identity(cloud)[b"APP_VER"]==b"00.53"
+    assert identity(cloud)[b"APP_VER"]==b"00.54"
     assert identity(rp)[b"TITLE_ID"]==b"VRPS50001"
     assert "eboot.bin" in c and "eboot.bin" in r
     assert "assets/psn-ca-bundle.pem" in r
@@ -38,7 +38,7 @@ with zipfile.ZipFile(sys.argv[3]) as z:
     assert z.getinfo("remoteplay.self").file_size>0
     assert z.read("remoteplay.self")[:4] == b"SCE\0"
     assert z.getinfo("branding/remoteplay/assets/psn-ca-bundle.pem").file_size>0
-    # Current B14 updater constraints. Earlier versions require manual installation.
+    # Current B15 updater constraints. Earlier versions require manual installation.
     assert len(entries(z))<=128
     assert sum(z.getinfo(n).file_size for n in entries(z))<=128*1024*1024
     import re

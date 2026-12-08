@@ -265,4 +265,21 @@ edit("vita/src/ui.c",'''      render_debug_menu();
       }
       render_debug_menu();
       /* A freeze belongs''')
+# B15 PREMO discovery lab, compiled directly into the existing RPS5 SELF.
+for name in ("pv_ps3_probe.h","pv_ps3_lab_ui.h"):
+    shutil.copyfile(pathlib.Path(__file__).resolve().parent/name,root/"vita/include"/name)
+edit("vita/src/ui.c",'#include "ui/ui_text.h"','#include "ui/ui_text.h"\n#include "pv_ps3_lab_ui.h"')
+edit("vita/src/ui.c",'''      SceCtrlData pv_back = {0};''','''      SceCtrlData pv_back = {0};
+      if(!ui_splash_active()&&!ui_freeze_is_ready()&&!context.ui_state.debug_menu_active&&
+         !context.stream.rp_in_use_retry_pending&&!context.stream.reconnect_overlay_active&&
+         sceCtrlPeekBufferPositive(0,&pv_back,1)>0&&
+         (pv_back.buttons&SCE_CTRL_SELECT)&&
+         !(pv_back.buttons&(SCE_CTRL_LTRIGGER|SCE_CTRL_RTRIGGER|SCE_CTRL_START))){
+        pv_ps3_lab_run();
+        block_inputs_for_transition();
+        continue;
+      }''')
+edit("vita/src/ui.c",'''          next_screen = ui_screen_draw_main();''','''          next_screen = ui_screen_draw_main();
+          if(!splash_live&&!frozen&&!context.stream.session_init&&!ui_state_connection_thread_active())
+            ui_text_draw_face(UI_FACE_T14,650,38,RGBA8(225,190,105,255),"SELECT: PS3 Remote Play Lab");''')
 print("Pinned local Remote Play patch applied")
