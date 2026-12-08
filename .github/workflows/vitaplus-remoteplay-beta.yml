@@ -13,7 +13,7 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y libjson-c-dev
+      - run: sudo apt-get update && sudo apt-get install -y libjson-c-dev python3-cairosvg python3-pil
       - name: Verify mode selection and deferred login
         run: |
           cc -std=c11 -O1 -Wall -Wextra -Werror -DPLUS_VITA_REMOTEPLAY_BETA=1 -DPLUS_VITA_ADAPTIVE_STREAM=1 -DPLUS_VITA_PS5_EXPERIMENTAL=1 -DPLUS_VITA_LAN_LOGIN=1 -DPLUS_VITA_ACCOUNT_VAULT=1 -Ivita-client/src/app -Iexternal/json-c -I/usr/include/json-c vita-client/src/app/app.c vita-client/src/platform/control_layout.c vita-client/src/app/utf8.c vita-client/src/platform/credential.c vita-client/tests/test_remoteplay_mode.c -ljson-c -o /tmp/mode-test
@@ -21,11 +21,18 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_remote_account_link.c -o /tmp/account-link-test
           /tmp/account-link-test
           node tools/generate_tabler_icons.mjs --check
+          /usr/bin/python3 tools/generate_material_icons.py
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_rp_waves.c -lm -o /tmp/wave-test
           /tmp/wave-test
           cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_orbis_background.c -lm -o /tmp/orbis-test
           /tmp/orbis-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: material-icon-masks
+          path: vita-client/src/app/material_masks.h
+          if-no-files-found: error
   cloud:
+    needs: mode-tests
     runs-on: ubuntu-latest
     container: vitasdk/vitasdk:latest
     steps:
@@ -33,6 +40,10 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: material-icon-masks
+          path: vita-client/src/app
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: sh tools/build-vita-curl-mbedtls.sh "$PWD/build/curl-mbedtls"
       - run: >-
@@ -103,24 +114,26 @@ jobs:
           path: rp
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b13-icons.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b13-ui2.vpk
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
           printf "%s\n" "B13 launch test: manually install VPK over B12; no public release. Root SELF and path fallback. Back up data first." > dist/B13-TEST.txt
           cp release/THIRD_PARTY_NOTICES.md dist/
           cp third_party/tabler-icons/LICENSE dist/TABLER-ICONS-LICENSE.txt
-          (cd dist && sha256sum VitaPlus-v0.0.7-b13-icons.vpk > SHA256SUMS.txt)
+          cp third_party/material-icons/LICENSE dist/MATERIAL-ICONS-LICENSE.txt
+          cp third_party/material-icons/README.md dist/MATERIAL-ICONS-NOTICE.md
+          (cd dist && sha256sum VitaPlus-v0.0.7-b13-ui2.vpk > SHA256SUMS.txt)
       - name: Verify B13 updater can extract root SELF
         run: |
           sudo apt-get update && sudo apt-get install -y zlib1g-dev
           cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/src/platform/update_package.c vita-client/tests/test_update_package.c -lz -o /tmp/b13-unpack
-          /tmp/b13-unpack "$PWD/dist/VitaPlus-v0.0.7-b13-icons.vpk" /tmp/UpdateStage-12345 ok
+          /tmp/b13-unpack "$PWD/dist/VitaPlus-v0.0.7-b13-ui2.vpk" /tmp/UpdateStage-12345 ok
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_update_policy.c -o /tmp/update-policy
           /tmp/update-policy
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-v0.0.7-b13-icons
+          name: VitaPlus-v0.0.7-b13-ui2
           path: dist/
           if-no-files-found: error
 
