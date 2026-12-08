@@ -5,6 +5,7 @@ on:
     # B4 is paused by the maintainer; build only on explicit manual dispatch.
     branches-ignore:
       - 'update/vitaplus-b4-internal'
+      - 'experimental/remoteplay-icons-b13'
     paths:
       - ".github/workflows/vita-smoke.yml"
       - ".gitmodules"
