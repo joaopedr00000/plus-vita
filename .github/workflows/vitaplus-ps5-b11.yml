@@ -119,7 +119,7 @@ jobs:
           else
             cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b11.3-$VARIANT.vpk"
           fi
-          unzip -t dist/*.vpk
+          python3 -c 'import sys, zipfile; p=sys.argv[1]; z=zipfile.ZipFile(p); bad=z.testzip(); assert bad is None, bad; assert all(z.getinfo(n).file_size > 0 for n in ("eboot.bin", "sce_sys/param.sfo", "sce_sys/icon0.png")); print("VPK ZIP CRC and required entries verified:", p)' dist/*.vpk
           cp release/v0.0.7-b11.3-experimental.md dist/
           cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
           git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
