@@ -779,7 +779,7 @@ static void mode_paint(Canvas *d,const PlusVitaAppView *v)
         const PlusVitaAppButton *b=&v->actions[i];
         bool focus=v->selected==i,pressed=v->touch_pressed&&v->pressed_index==i;
         uint32_t top=focus||pressed?mix(RGB(16,44,87),accent,65):RGB(19,35,62);
-        uint32_t bottom=focus||pressed?mix(RGB(7,21,49),accent,48):RGB(8,19,40);
+        uint32_t bottom=focus||pressed?mix(RGB(7,21,49),secondary(d,MENU_ACCENT),110):RGB(8,19,40);
         outline(d,b->x,b->y,b->width,b->height,13,focus?accent:RGB(43,65,99),top,bottom);
         if(focus)outline(d,b->x+2,b->y+2,b->width-4,b->height-4,11,mix(accent,MENU_WHITE,60),top,bottom);
         material_icon(d,icons[i],b->x+(b->width-66)/2,b->y+26,66,focus?readable(d,MENU_ACCENT):MENU_WHITE);
