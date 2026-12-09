@@ -81,6 +81,11 @@ typedef struct {
 	PlusVitaFont *font;
 	PlusVitaFont *alternative;
 	PlusVitaBranding *branding;
+#if PLUS_VITA_REMOTEPLAY_BETA
+    uint32_t *transition_snapshot;
+    uint64_t transition_snapshot_started;
+    bool transition_snapshot_valid;
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 	uint32_t *library_logo;
 	unsigned menu_language;
@@ -102,6 +107,9 @@ static bool display_close(UiDisplay *display)
 	plus_vita_font_free(display->alternative);
 	plus_vita_font_free(display->font);
 	plus_vita_branding_free(display->branding);
+#if PLUS_VITA_REMOTEPLAY_BETA
+    free(display->transition_snapshot);
+#endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 	free(display->library_logo);
 #endif
@@ -166,6 +174,21 @@ static bool draw(UiDisplay *display, PlusVitaUiFlow *flow)
 {
 	uint64_t started = plus_vita_latency_now_us();
 	PlusVitaAppView view=plus_vita_app_view(flow->app);
+#if PLUS_VITA_REMOTEPLAY_BETA
+    flow->transition_previous=NULL;
+    if(flow->transition_active && display->displayed && !view.operation && view.screen!=PLUS_VITA_APP_FONT_COMPARISON){
+        if(!display->transition_snapshot_valid || display->transition_snapshot_started!=flow->transition_started_us){
+            if(!display->transition_snapshot)display->transition_snapshot=malloc(WIDTH*HEIGHT*sizeof(uint32_t));
+            if(display->transition_snapshot){
+                for(int y=0;y<HEIGHT;y++)memcpy(display->transition_snapshot+y*WIDTH,display->pixels[display->back^1u]+y*PITCH,WIDTH*sizeof(uint32_t));
+                display->transition_snapshot_started=flow->transition_started_us;display->transition_snapshot_valid=true;
+            }
+        }
+        if(display->transition_snapshot_valid)flow->transition_previous=display->transition_snapshot;
+    }else{
+        free(display->transition_snapshot);display->transition_snapshot=NULL;display->transition_snapshot_valid=false;
+    }
+#endif
 	if(view.screen==PLUS_VITA_APP_FONT_COMPARISON && view.alternative_font && !display->alternative) {
 		view.subtitle="B: FREETYPE UNAVAILABLE";
 		view.body="The comparison font could not be loaded.\nA remains available. This is not a successful B result.";

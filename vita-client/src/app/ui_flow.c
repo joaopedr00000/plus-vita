@@ -6,7 +6,11 @@
 #include <stdio.h>
 /* Twelve native screen pixels distinguish a deliberate drag from a tap. */
 #define TOUCH_DRAG_PIXELS 12
+#if PLUS_VITA_REMOTEPLAY_BETA
+#define MENU_TRANSITION_US 240000u
+#else
 #define MENU_TRANSITION_US 120000u
+#endif
 
 static bool inside(const PlusVitaAppButton *button,int x,int y)
 {
@@ -291,8 +295,17 @@ bool plus_vita_ui_flow_paint(PlusVitaUiFlow *flow, PlusVitaFont *font, uint32_t 
 	if(flow->transition_active) {
 		uint64_t elapsed=flow->now_us>=flow->transition_started_us ? flow->now_us-flow->transition_started_us : 0;
 		unsigned opacity=elapsed>=MENU_TRANSITION_US ? 255 : (unsigned)(elapsed*255/MENU_TRANSITION_US);
+        bool old=false;
+#if PLUS_VITA_REMOTEPLAY_BETA
+        if(flow->transition_previous){
+            const unsigned half=MENU_TRANSITION_US/2;
+            old=elapsed<half;
+            opacity=old?(unsigned)((half-elapsed)*255u/half):elapsed>=MENU_TRANSITION_US?255u:(unsigned)((elapsed-half)*255u/half);
+            opacity=(opacity*opacity*(765u-2u*opacity)+32512u)/65025u;
+        }
+#endif
 		for(int y=0;y<544;y++) for(int x=0;x<960;x++) {
-			uint32_t source=pixels[y*pitch+x], blended=0xff000000u;
+			uint32_t source=old?flow->transition_previous[y*960+x]:pixels[y*pitch+x], blended=0xff000000u;
 			for(unsigned shift=0;shift<24;shift+=8) blended|=(((source>>shift)&255)*opacity/255)<<shift;
 			pixels[y*pitch+x]=blended;
 		}
