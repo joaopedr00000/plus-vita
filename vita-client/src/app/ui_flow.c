@@ -163,7 +163,11 @@ static bool flow_event(PlusVitaUiFlow *flow, PlusVitaAppEvent event, uint64_t sa
 			flow->touch_captured=true;flow->touch_index=i;
 			flow->touch_target=touch_view.actions[i];flow->touch_screen=touch_view.screen;
 			flow->touch_operation=touch_view.operation;
-			flow->touch_list=i<touch_view.list_count;flow->dirty=true;return true;
+			flow->touch_list=i<touch_view.list_count;
+#if PLUS_VITA_REMOTEPLAY_BETA
+            if(touch_view.screen==PLUS_VITA_APP_MODE_SELECT||touch_view.screen==PLUS_VITA_APP_THEME)flow->touch_list=false;
+#endif
+            flow->dirty=true;return true;
 		}
 		return false;
 	}

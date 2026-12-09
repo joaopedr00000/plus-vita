@@ -265,6 +265,10 @@ static PlusVitaAppEffect update_effect(PlusVitaApp *app,PvUpdateCommand command)
     app->view.operation=app->pending_operation=++app->next_operation;
     return (PlusVitaAppEffect){.kind=PLUS_VITA_EFFECT_UPDATE,.operation=app->pending_operation,.update_command=command,.ui_language=app->ui_language};
 }
+#if PLUS_VITA_REMOTEPLAY_BETA
+static const uint32_t modern_primary_colors[]={0x439cff,0x18cbe7,0x8150ff,0x57d457,0xffa238,0xf94c61};
+static const uint32_t modern_secondary_colors[]={0x194e9d,0x12657b,0x492b9b,0x1e703a,0x905012,0x8f2139};
+#endif
 static void theme_view(PlusVitaApp *app,const char *notice)
 {
     snprintf(app->theme_labels[0],sizeof(app->theme_labels[0]),"%s: #%06X",PV_TR("Primary color"),(unsigned)app->theme_primary);
@@ -276,6 +280,16 @@ static void theme_view(PlusVitaApp *app,const char *notice)
             {PLUS_VITA_ACTION_SECONDARY,app->theme_labels[1],64,266,832,48},
             {PLUS_VITA_ACTION_THEME_RESET,"Restore original theme",64,324,832,48},
             {PLUS_VITA_ACTION_BACK,"Back to settings",64,382,832,48}},.action_count=4};
+#if PLUS_VITA_REMOTEPLAY_BETA
+    app->view.body=notice?notice:"Choose an accent or enter any RGB color.";
+    app->view.actions[0].x=254;app->view.actions[0].y=292;app->view.actions[0].width=676;
+    app->view.actions[1].x=254;app->view.actions[1].y=346;app->view.actions[1].width=676;
+    app->view.actions[2].x=254;app->view.actions[2].y=400;app->view.actions[2].width=676;
+    app->view.actions[3].x=20;app->view.actions[3].y=438;app->view.actions[3].width=210;
+    static const char *const colors[]={"Blue","Cyan","Purple","Green","Orange","Red"};
+    for(unsigned i=0;i<6;i++)app->view.actions[app->view.action_count++]=(PlusVitaAppButton){
+        (PlusVitaAppAction)(PLUS_VITA_ACTION_COLOR_BLUE+i),colors[i],254+(int)i*69,174,60,60};
+#endif
 }
 static void stream_settings_view(PlusVitaApp *app)
 {
@@ -552,7 +566,11 @@ PlusVitaAppView plus_vita_app_view(const PlusVitaApp *app) {
 		size_t capacity=(size_t)((502-view.list_y+6)/view.row_step);
 		if(!capacity) capacity=1;
 		/* The diagnostic font comparison is a horizontal sample toolbar. */
-		if(view.screen==PLUS_VITA_APP_FONT_COMPARISON || view.screen==PLUS_VITA_APP_MODE_SELECT) capacity=view.action_count;
+		if(view.screen==PLUS_VITA_APP_FONT_COMPARISON || view.screen==PLUS_VITA_APP_MODE_SELECT
+#if PLUS_VITA_REMOTEPLAY_BETA
+            || view.screen==PLUS_VITA_APP_THEME
+#endif
+        ) capacity=view.action_count;
 		view.list_count=capacity<view.list_total ? capacity : view.list_total;
 		list_viewport(view.list_total,view.list_count,view.focus,&view.list_first);
 		if(view.list_count<view.list_total) {
@@ -914,7 +932,7 @@ static bool title_matches(const char *title, const char *query)
 static int menu_direction(const PlusVitaApp *app, PlusVitaAppPad pad)
 {
 	uint32_t directions = pad.buttons & (PLUS_VITA_MENU_UP | PLUS_VITA_MENU_DOWN);
-	if(app->view.screen == PLUS_VITA_APP_CATALOGUE || app->view.screen==PLUS_VITA_APP_MODE_SELECT)
+	if(app->view.screen == PLUS_VITA_APP_CATALOGUE || app->view.screen==PLUS_VITA_APP_MODE_SELECT || (PLUS_VITA_REMOTEPLAY_BETA&&app->view.screen==PLUS_VITA_APP_THEME))
 		directions |= pad.buttons & (PLUS_VITA_MENU_LEFT | PLUS_VITA_MENU_RIGHT);
 	if(directions) {
 		bool forward = (directions & (PLUS_VITA_MENU_DOWN | PLUS_VITA_MENU_RIGHT)) != 0;
@@ -922,7 +940,7 @@ static int menu_direction(const PlusVitaApp *app, PlusVitaAppPad pad)
 		return forward == backward ? 0 : forward ? 1 : -1;
 	}
 	int axis = pad.left_y;
-	if((app->view.screen == PLUS_VITA_APP_CATALOGUE || app->view.screen==PLUS_VITA_APP_MODE_SELECT)
+	if((app->view.screen == PLUS_VITA_APP_CATALOGUE || app->view.screen==PLUS_VITA_APP_MODE_SELECT || (PLUS_VITA_REMOTEPLAY_BETA&&app->view.screen==PLUS_VITA_APP_THEME))
 		&& abs((int)pad.left_x - 128) > abs(axis - 128)) axis = pad.left_x;
 	return axis > 180 ? 1 : axis < 76 ? -1 : 0;
 }
@@ -1990,6 +2008,13 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
             return effect;
         }
         else if(action==PLUS_VITA_ACTION_THEME && view->screen==PLUS_VITA_APP_SETTINGS)theme_view(app,NULL);
+#if PLUS_VITA_REMOTEPLAY_BETA
+        else if(view->screen==PLUS_VITA_APP_THEME&&action>=PLUS_VITA_ACTION_COLOR_BLUE&&action<=PLUS_VITA_ACTION_COLOR_RED){
+            unsigned color=(unsigned)(action-PLUS_VITA_ACTION_COLOR_BLUE);
+            app->theme_primary=modern_primary_colors[color];app->theme_secondary=modern_secondary_colors[color];
+            app->theme_custom=true;theme_view(app,NULL);app->view.selected=4+color;
+        }
+#endif
         else if(view->screen==PLUS_VITA_APP_THEME&&(action==PLUS_VITA_ACTION_PRIMARY||action==PLUS_VITA_ACTION_SECONDARY))
             return operation(app,action==PLUS_VITA_ACTION_PRIMARY?PLUS_VITA_EFFECT_EDIT_PRIMARY:PLUS_VITA_EFFECT_EDIT_SECONDARY,"Enter a color (RRGGBB).",true);
         else if(view->screen==PLUS_VITA_APP_THEME&&action==PLUS_VITA_ACTION_THEME_RESET){

@@ -62,12 +62,12 @@ theme=theme[:start]+'''const UiTheme *ui_theme_current(void) {
   static bool initialized=false;
   if(!initialized){
     pv=THEMES[VITA_THEME_GRAPHITE];
-    pv.wave_top=(UiRgb){12,12,14};pv.wave_mid=(UiRgb){18,18,20};
-    pv.wave_bottom=(UiRgb){25,25,27};
-    pv.ink=(UiRgb){10,10,12};pv.wash=(UiRgb){16,16,18};
-    pv.deep=(UiRgb){29,30,33};pv.deep_edge=(UiRgb){85,85,91};
+    pv.wave_top=(UiRgb){5,13,29};pv.wave_mid=(UiRgb){8,23,49};
+    pv.wave_bottom=(UiRgb){11,36,76};
+    pv.ink=(UiRgb){5,14,31};pv.wash=(UiRgb){8,19,40};
+    pv.deep=(UiRgb){15,30,57};pv.deep_edge=(UiRgb){40,65,101};
     pv.glyph_bg_a=pv.wave_top;pv.glyph_bg_b=pv.wave_bottom;
-    UiRgb primary={255,207,64},secondary={185,137,44};
+    UiRgb primary={67,156,255},secondary={25,78,157};
     FILE *f=fopen("ux0:data/VitaPlus/Settings/theme.cfg","rb");
     if(f){
       unsigned mode=0,p=0,s=0;char a[8]={0},b[8]={0},extra;
@@ -101,10 +101,10 @@ edit("vita/src/ui/ui_top_bar.c",'''  if (!vita_rps5_logo)
 ''')
 edit("vita/src/ui/ui_top_bar.c","  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);","  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);\n#endif")
 edit("vita/src/ui/ui_top_bar.c","void ui_top_bar_draw(const char *banner_reason) {",'''void ui_top_bar_draw(const char *banner_reason) {
-  vita2d_draw_rectangle(0,0,960,64,RGBA8(16,16,18,255));
+  vita2d_draw_rectangle(0,0,960,64,RGBA8(5,14,31,255));
   vita2d_draw_rectangle(0,63,960,1,RGBA8(105,105,109,255));''')
 edit("vita/src/ui/ui_hint_row.c","void ui_hint_row_draw(const UiHintLayout *layout) {",'''void ui_hint_row_draw(const UiHintLayout *layout) {
-  vita2d_draw_rectangle(0,497,960,47,RGBA8(10,10,12,255));
+  vita2d_draw_rectangle(0,497,960,47,RGBA8(5,14,31,255));
   vita2d_draw_rectangle(0,497,960,1,RGBA8(105,105,109,255));''')
 # Early boot logging before discovery and UI. Failures return to the existing selector.
 edit("vita/src/main.c","static int vita_init() {",'''static void pv_boot_trace(const char *stage,int rc){

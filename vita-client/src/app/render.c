@@ -803,6 +803,30 @@ static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *
     menu_chrome(d,v);
 #if PLUS_VITA_REMOTEPLAY_BETA
     if(v->screen==PLUS_VITA_APP_MODE_SELECT){mode_paint(d,v);return;}
+    if(v->screen==PLUS_VITA_APP_THEME){
+        static const uint32_t colors[]={0x439cff,0x18cbe7,0x8150ff,0x57d457,0xffa238,0xf94c61};
+        outline(d,12,72,226,418,12,RGB(34,57,91),RGB(13,28,54),RGB(7,19,41));
+        outline(d,244,72,704,418,12,RGB(42,68,110),RGB(12,27,53),RGB(6,19,41));
+        material_icon(d,PV_ICON_PALETTE,30,100,30,readable(d,MENU_ACCENT));
+        text(d,localized(d,"Appearance"),70,100,TEXT_COMPACT,160,44,false,MENU_WHITE);
+        text(d,localized(d,"Modern"),266,86,TEXT_TITLE,660,42,false,MENU_WHITE);
+        text(d,localized(d,"Accent Color"),266,138,TEXT_BODY,400,34,false,MENU_BODY);
+        text(d,v->body,266,240,TEXT_HINT,650,44,true,MENU_MUTED);
+        outline(d,694,148,232,86,8,readable(d,MENU_ACCENT),RGB(8,19,41),RGB(14,36,70));
+        text(d,"Vita",706,156,TEXT_TITLE,74,32,false,MENU_WHITE);
+        text(d,"Plus",751,156,TEXT_TITLE,90,32,false,RGB(255,207,64));
+        for(int i=0;i<3;i++)outline(d,708+i*68,195,60,26,5,i==0?readable(d,MENU_ACCENT):RGB(49,72,107),i==0?primary(d,MENU_ACCENT):RGB(24,43,75),RGB(8,20,46));
+        for(size_t i=0;i<v->action_count;i++){
+            const PlusVitaAppButton *b=&v->actions[i];
+            if(b->id>=PLUS_VITA_ACTION_COLOR_BLUE&&b->id<=PLUS_VITA_ACTION_COLOR_RED){
+                unsigned k=(unsigned)(b->id-PLUS_VITA_ACTION_COLOR_BLUE);uint32_t swatch=pv_theme_pixel(colors[k]);
+                bool chosen=v->theme_primary==colors[k],focus=v->selected==i;
+                outline(d,b->x,b->y,b->width,b->height,10,focus||chosen?MENU_WHITE:RGB(50,75,115),swatch,mix(swatch,RGB(6,15,35),42));
+                if(chosen)material_icon(d,PV_ICON_CHECK,b->x+14,b->y+14,32,RGB(255,255,255));
+            }else menu_card(d,v,i);
+        }
+        return;
+    }
 #endif
     if(v->screen==PLUS_VITA_APP_FILTER_DIALOG){
         outline(d,242,80,476,408,12,RGB(115,115,120),RGB(30,30,33),RGB(14,14,16));
