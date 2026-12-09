@@ -12,9 +12,10 @@ static PlusVitaApp *start(void){
     PlusVitaAppEffect e=plus_vita_app_dispatch(a,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_START,.log_available=true});
     assert(e.kind==PLUS_VITA_EFFECT_NONE);
     PlusVitaAppView v=plus_vita_app_view(a);
-    assert(v.screen==PLUS_VITA_APP_MODE_SELECT&&v.action_count==4&&!v.operation);
+    assert(v.screen==PLUS_VITA_APP_MODE_SELECT&&v.action_count==6&&!v.operation);
     assert(v.actions[0].id==PLUS_VITA_ACTION_CLOUD_MODE&&v.actions[1].id==PLUS_VITA_ACTION_REMOTEPLAY);
-    assert(v.actions[1].y>=v.actions[0].y+v.actions[0].height);
+    assert(v.actions[1].x>=v.actions[0].x+v.actions[0].width);
+    assert(v.actions[2].id==PLUS_VITA_ACTION_CATALOGUE&&v.actions[3].id==PLUS_VITA_ACTION_SETTINGS);
     return a;
 }
 int main(void){
@@ -38,6 +39,13 @@ int main(void){
     plus_vita_app_destroy(a);
     a=start();e=tap(a,PLUS_VITA_ACTION_REMOTEPLAY);
     assert(e.kind==PLUS_VITA_EFFECT_REMOTEPLAY&&!e.operation);
+    plus_vita_app_destroy(a);
+    a=start();e=tap(a,PLUS_VITA_ACTION_SETTINGS);
+    assert(e.kind==PLUS_VITA_EFFECT_NONE&&plus_vita_app_view(a).screen==PLUS_VITA_APP_SETTINGS);
+    plus_vita_app_dispatch(a,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_BACK});
+    assert(plus_vita_app_view(a).screen==PLUS_VITA_APP_MODE_SELECT);
+    e=tap(a,PLUS_VITA_ACTION_CATALOGUE);
+    assert(e.kind==PLUS_VITA_EFFECT_LOAD_ACCOUNT&&e.operation);
     plus_vita_app_destroy(a);
     a=start();e=tap(a,PLUS_VITA_ACTION_EXIT);
     assert(e.kind==PLUS_VITA_EFFECT_EXIT);

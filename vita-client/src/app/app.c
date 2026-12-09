@@ -42,6 +42,9 @@ struct plus_vita_app_t {
 	bool imported_valid, connected;
 	bool log_available;
 	bool account_from_settings;
+#if PLUS_VITA_REMOTEPLAY_BETA
+	bool home_settings;
+#endif
 	bool remember, saved, started, retry_account, retry_save, retry_delete, forgetting, expired;
 	bool vault_present, vault_legacy;
 	unsigned vault_mode;
@@ -87,15 +90,17 @@ static void mode_select(PlusVitaApp *app)
 {
     app->view=(PlusVitaAppView){
         .screen=PLUS_VITA_APP_MODE_SELECT,
-        .title="VitaPlus", .subtitle="CHOOSE HOW TO PLAY",
-        .body="Select your streaming mode.",
+        .title="Home", .subtitle="STREAMING & REMOTE PLAY",
+        .body="Choose how to play.",
         .hint="Left stick  Move     X  Select     O  Back",
         .actions={
-            {PLUS_VITA_ACTION_CLOUD_MODE,"Cloud Streaming",48,132,864,126},
-            {PLUS_VITA_ACTION_REMOTEPLAY,"Remote Play",48,274,864,126},
-            {PLUS_VITA_ACTION_LANGUAGE,pv_locale_names[pv_language(app->ui_language)],48,432,608,48},
-            {PLUS_VITA_ACTION_EXIT,"Exit",672,432,240,48}
-        },.action_count=4
+            {PLUS_VITA_ACTION_CLOUD_MODE,"Cloud Streaming",24,92,219,190},
+            {PLUS_VITA_ACTION_REMOTEPLAY,"Remote Play",255,92,219,190},
+            {PLUS_VITA_ACTION_CATALOGUE,"Game Library",486,92,219,190},
+            {PLUS_VITA_ACTION_SETTINGS,"Settings",717,92,219,190},
+            {PLUS_VITA_ACTION_LANGUAGE,pv_locale_names[pv_language(app->ui_language)],24,438,680,44},
+            {PLUS_VITA_ACTION_EXIT,"Exit",717,438,219,44}
+        },.action_count=6
     };
 }
 #endif
@@ -909,7 +914,7 @@ static bool title_matches(const char *title, const char *query)
 static int menu_direction(const PlusVitaApp *app, PlusVitaAppPad pad)
 {
 	uint32_t directions = pad.buttons & (PLUS_VITA_MENU_UP | PLUS_VITA_MENU_DOWN);
-	if(app->view.screen == PLUS_VITA_APP_CATALOGUE)
+	if(app->view.screen == PLUS_VITA_APP_CATALOGUE || app->view.screen==PLUS_VITA_APP_MODE_SELECT)
 		directions |= pad.buttons & (PLUS_VITA_MENU_LEFT | PLUS_VITA_MENU_RIGHT);
 	if(directions) {
 		bool forward = (directions & (PLUS_VITA_MENU_DOWN | PLUS_VITA_MENU_RIGHT)) != 0;
@@ -917,7 +922,7 @@ static int menu_direction(const PlusVitaApp *app, PlusVitaAppPad pad)
 		return forward == backward ? 0 : forward ? 1 : -1;
 	}
 	int axis = pad.left_y;
-	if(app->view.screen == PLUS_VITA_APP_CATALOGUE
+	if((app->view.screen == PLUS_VITA_APP_CATALOGUE || app->view.screen==PLUS_VITA_APP_MODE_SELECT)
 		&& abs((int)pad.left_x - 128) > abs(axis - 128)) axis = pad.left_x;
 	return axis > 180 ? 1 : axis < 76 ? -1 : 0;
 }
@@ -1733,6 +1738,9 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 	else if(event.kind == PLUS_VITA_EVENT_BACK)
 	{
 #if PLUS_VITA_REMOTEPLAY_BETA
+        if(view->screen==PLUS_VITA_APP_SETTINGS&&app->home_settings){
+            app->home_settings=false;mode_select(app);app->view.selected=3;return effect;
+        }
         if(view->screen==PLUS_VITA_APP_MODE_SELECT){
             *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
             effect.kind=PLUS_VITA_EFFECT_EXIT;
@@ -1793,10 +1801,16 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
         if(view->screen==PLUS_VITA_APP_MODE_SELECT){
             if(action==PLUS_VITA_ACTION_LANGUAGE){
                 app->ui_language=(pv_language(app->ui_language)+1)%PV_LANG_COUNT;
-                mode_select(app);app->view.selected=2;return effect;
+                mode_select(app);app->view.selected=4;return effect;
             }
-            if(action==PLUS_VITA_ACTION_CLOUD_MODE)
+            if(action==PLUS_VITA_ACTION_SETTINGS){
+                app->home_settings=true;settings_view(app);return effect;
+            }
+            if(action==PLUS_VITA_ACTION_CLOUD_MODE||action==PLUS_VITA_ACTION_CATALOGUE){
+                app->home_settings=false;
+                if(app->connected){catalogue_view(app);return effect;}
                 return operation(app,PLUS_VITA_EFFECT_LOAD_ACCOUNT,"Checking for a remembered account.",true);
+            }
             if(action==PLUS_VITA_ACTION_REMOTEPLAY||action==PLUS_VITA_ACTION_EXIT){
                 *view=(PlusVitaAppView){.screen=PLUS_VITA_APP_CLOSED};
                 effect.kind=action==PLUS_VITA_ACTION_REMOTEPLAY?PLUS_VITA_EFFECT_REMOTEPLAY:PLUS_VITA_EFFECT_EXIT;
@@ -2019,6 +2033,11 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		}
 		else if(action == PLUS_VITA_ACTION_BACK)
 		{
+#if PLUS_VITA_REMOTEPLAY_BETA
+            if(view->screen==PLUS_VITA_APP_SETTINGS&&app->home_settings){
+                app->home_settings=false;mode_select(app);app->view.selected=3;return effect;
+            }
+#endif
 			if(view->screen==PLUS_VITA_APP_FONT_COMPARISON) { about_view(app); return effect; }
 			if(view->screen==PLUS_VITA_APP_DETAILS || view->screen==PLUS_VITA_APP_STREAM_STOPPED) { catalogue_view(app); return effect; }
 			if(view->screen==PLUS_VITA_APP_CONTROLS || view->screen==PLUS_VITA_APP_REPORTING || view->screen==PLUS_VITA_APP_STREAM_SETTINGS || view->screen==PLUS_VITA_APP_SECURITY || view->screen==PLUS_VITA_APP_THEME

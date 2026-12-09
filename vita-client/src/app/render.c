@@ -194,10 +194,28 @@ static void library_logo(Canvas *d,const uint32_t *logo)
 		}
 	}
 }
-static uint32_t primary(Canvas *d,uint32_t fallback){return d->custom?d->primary:fallback;}
-static uint32_t secondary(Canvas *d,uint32_t fallback){return d->custom?d->secondary:fallback;}
+static uint32_t primary(Canvas *d,uint32_t fallback){
+#if PLUS_VITA_REMOTEPLAY_BETA
+    (void)fallback;return d->custom?d->primary:RGB(67,156,255);
+#else
+    return d->custom?d->primary:fallback;
+#endif
+}
+static uint32_t secondary(Canvas *d,uint32_t fallback){
+#if PLUS_VITA_REMOTEPLAY_BETA
+    (void)fallback;return d->custom?d->secondary:RGB(25,78,157);
+#else
+    return d->custom?d->secondary:fallback;
+#endif
+}
 static uint32_t tint(Canvas *d,uint32_t fallback,unsigned amount){return d->custom?mix(RGB(18,18,20),d->secondary,amount):fallback;}
-static uint32_t readable(Canvas *d,uint32_t fallback){return d->custom?mix(d->primary,RGB(255,255,255),125):fallback;}
+static uint32_t readable(Canvas *d,uint32_t fallback){
+#if PLUS_VITA_REMOTEPLAY_BETA
+    return mix(primary(d,fallback),RGB(255,255,255),105);
+#else
+    return d->custom?mix(d->primary,RGB(255,255,255),125):fallback;
+#endif
+}
 static void theme_header(Canvas *d,const PlusVitaAppView *v)
 {
     library_logo(d,v->library_logo);
@@ -271,7 +289,7 @@ static void library_background(Canvas *d)
 #if PLUS_VITA_REMOTEPLAY_BETA
     if(d->custom) orbis_background(d);
     else for(int y=0;y<HEIGHT;y++)
-        rectangle(d,0,y,WIDTH,1,RGB(19+y/100,22+y/100,28+y/100));
+        rectangle(d,0,y,WIDTH,1,mix(RGB(5,13,29),RGB(11,36,76),(unsigned)(y*255/(HEIGHT-1))));
 #else
 	for(int y=0;y<HEIGHT;y++)rectangle(d,0,y,WIDTH,1,RGB(12+y*6/544,12+y*6/544,14+y*6/544));
 	/* Two layered gold ribbons: precomputed integer curves, no texture I/O. */
@@ -629,7 +647,7 @@ static void menu_chrome(Canvas *d,const PlusVitaAppView *v)
 {
     library_background(d);
     /* Darken the shared header/footer independently of any custom wallpaper. */
-    rectangle(d,0,0,960,64,RGB(21,24,31));
+    rectangle(d,0,0,960,64,RGB(5,14,31));
     theme_header(d,v);rectangle(d,228,12,1,30,readable(d,MENU_ACCENT));
     text(d,v->title?v->title:"VitaPlus",248,4,TEXT_COMPACT,500,31,false,MENU_WHITE);
     text(d,v->subtitle,248,34,TEXT_MICRO,500,24,false,MENU_MUTED);
@@ -666,27 +684,34 @@ static void cloud_spinner(Canvas *d,int cx,int cy,unsigned phase)
 #endif
 }
 #if PLUS_VITA_REMOTEPLAY_BETA
-/* Native themed mode cards. No new assets or GPU allocations. */
+/* Modern home uses native hitboxes and actual connection state. */
 static void mode_paint(Canvas *d,const PlusVitaAppView *v)
 {
-    uint32_t accent=readable(d,MENU_ACCENT);
-    text(d,localized(d,"Choose how to play"),48,78,TEXT_TITLE,864,42,false,MENU_WHITE);
-    for(size_t i=0;i<2;i++){
+    uint32_t accent=primary(d,MENU_ACCENT);
+    const PvIcon icons[]={PV_ICON_CLOUD,PV_ICON_DEVICE_GAMEPAD_2,PV_ICON_PLAY,PV_ICON_SETTINGS};
+    const char *const notes[]={"Cloud catalogue","Local consoles","Your games","Preferences"};
+    if(v->action_count<6)return;
+    for(size_t i=0;i<4;i++){
         const PlusVitaAppButton *b=&v->actions[i];
         bool focus=v->selected==i,pressed=v->touch_pressed&&v->pressed_index==i;
-        uint32_t border=focus||pressed?accent:RGB(55,61,73);
-        uint32_t surface=focus||pressed?mix(RGB(31,36,46),accent,25):RGB(27,31,39);
-        outline(d,b->x,b->y,b->width,b->height,6,border,surface,surface);
-        if(focus||pressed)rectangle(d,b->x+1,b->y+10,3,b->height-20,accent);
-        material_icon(d,i==0?PV_ICON_CLOUD:PV_ICON_DEVICE_GAMEPAD_2,b->x+35,b->y+(b->height-54)/2,54,focus?accent:MENU_WHITE);
-        text(d,localized(d,i==0?"Cloud Streaming":"Remote Play"),b->x+113,b->y+14,TEXT_TITLE,660,42,false,MENU_WHITE);
-        const char *desc=localized(d,i==0?"Stream cloud games with your PlayStation account.":"Connect to your PS4 or PS5 on your local network.");
-        const char *note=localized(d,i==0?"Sign-in is required only in this mode.":"Console discovery and pairing.");
-        text(d,desc,b->x+113,b->y+53,TEXT_COMPACT,652,32,false,MENU_BODY);
-        text(d,note,b->x+113,b->y+83,TEXT_HINT,652,26,false,MENU_MUTED);
-        material_icon(d,PV_ICON_CHEVRON_RIGHT,b->x+b->width-42,b->y+(b->height-24)/2,24,focus?accent:MENU_MUTED);
+        uint32_t top=focus||pressed?mix(RGB(16,44,87),accent,65):RGB(19,35,62);
+        uint32_t bottom=focus||pressed?mix(RGB(7,21,49),accent,48):RGB(8,19,40);
+        outline(d,b->x,b->y,b->width,b->height,13,focus?accent:RGB(43,65,99),top,bottom);
+        if(focus)outline(d,b->x+2,b->y+2,b->width-4,b->height-4,11,mix(accent,MENU_WHITE,60),top,bottom);
+        material_icon(d,icons[i],b->x+(b->width-66)/2,b->y+26,66,focus?readable(d,MENU_ACCENT):MENU_WHITE);
+        text(d,b->label,b->x+12,b->y+112,TEXT_CONTROL,b->width-24,44,true,MENU_WHITE);
+        text(d,localized(d,notes[i]),b->x+12,b->y+160,TEXT_MICRO,b->width-24,24,false,MENU_MUTED);
     }
-    menu_card(d,v,2);menu_card(d,v,3);
+    outline(d,24,299,450,120,10,RGB(35,58,91),RGB(13,27,51),RGB(7,18,38));
+    outline(d,486,299,450,120,10,RGB(35,58,91),RGB(13,27,51),RGB(7,18,38));
+    material_icon(d,PV_ICON_USER,42,325,36,MENU_WHITE);
+    text(d,localized(d,"Account"),93,312,TEXT_CONTROL,350,36,false,MENU_WHITE);
+    text(d,localized(d,v->account_connected?"Connected":"Sign in with QR code"),93,356,TEXT_HINT,350,42,true,v->account_connected?RGB(105,216,154):MENU_MUTED);
+    material_icon(d,PV_ICON_WIFI,504,325,36,MENU_WHITE);
+    text(d,localized(d,"Network"),555,312,TEXT_CONTROL,350,36,false,MENU_WHITE);
+    const char *status=!v->network_known?"Status unavailable":v->network_connected?"Connected":"Not connected";
+    text(d,localized(d,status),555,356,TEXT_HINT,350,42,true,v->network_known&&v->network_connected?RGB(105,216,154):MENU_MUTED);
+    menu_card(d,v,4);menu_card(d,v,5);
 }
 #endif
 static void menu_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)

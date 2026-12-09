@@ -4,8 +4,13 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#if PLUS_VITA_REMOTEPLAY_BETA
+#define PV_PRIMARY_DEFAULT 0x439cffu
+#define PV_SECONDARY_DEFAULT 0x194e9du
+#else
 #define PV_PRIMARY_DEFAULT 0xffcf40u
 #define PV_SECONDARY_DEFAULT 0xb9892cu
+#endif
 static inline bool pv_theme_hex(const char *s,size_t n,uint32_t *out){
     if(!s||!out)return false;
     if(n==7&&s[0]=='#'){s++;n--;}
