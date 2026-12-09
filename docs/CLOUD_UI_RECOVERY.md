@@ -1,0 +1,3 @@
+# Cloud-only UI recovery
+
+Exact B11.3 base: 45cd0b61f7854aca1c9a1b4aeb22067eb6c53b3a. No Remote Play components. No changes to OAuth, server authorization, entitlement, codec request, account storage, decoder or streaming pipeline. Seven real catalogue cards in one horizontal strip; selected game and art occupy the top; touch swipes horizontal; D-pad/analog retains previous/next browsing. Existing controls, filters, color editor and gold default remain. Preview is experimental, not an assertion of live PS5 support. The original B11.3 tag and release are not replaced. UI still requires hardware testing and visual review. No Portal video available, so the composition is original and not a claimed replica.
