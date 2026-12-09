@@ -148,7 +148,11 @@ static bool flow_event(PlusVitaUiFlow *flow, PlusVitaAppEvent event, uint64_t sa
 			flow->touch_captured=true;flow->touch_index=i;
 			flow->touch_target=touch_view.actions[i];flow->touch_screen=touch_view.screen;
 			flow->touch_operation=touch_view.operation;
-			flow->touch_list=i<touch_view.list_count;flow->dirty=true;return true;
+			flow->touch_list=i<touch_view.list_count;
+#if PLUS_VITA_ADAPTIVE_STREAM
+            if(touch_view.screen==PLUS_VITA_APP_WELCOME)flow->touch_list=false;
+#endif
+            flow->dirty=true;return true;
 		}
 		return false;
 	}
@@ -157,6 +161,12 @@ static bool flow_event(PlusVitaUiFlow *flow, PlusVitaAppEvent event, uint64_t sa
 			flow->touch_list=false;flow->touch_captured=false;return false;
 		}
 		int dy=flow->touch_start_y-event.y;
+#if PLUS_VITA_ADAPTIVE_STREAM
+        if(touch_view.screen==PLUS_VITA_APP_CATALOGUE){
+            dy=flow->touch_start_x-event.x;
+            if(abs(dy)<abs(flow->touch_start_y-event.y))dy=0;
+        }
+#endif
 		if(abs(dy)>=TOUCH_DRAG_PIXELS || abs(event.x-flow->touch_start_x)>=TOUCH_DRAG_PIXELS)
 			flow->touch_dragging=true;
 		if(flow->touch_dragging) {

@@ -30,6 +30,7 @@ int main(void){
     assert(discover.kind==PLUS_VITA_EFFECT_NONE);
     assert(plus_vita_app_view(app).screen==PLUS_VITA_APP_DETAILS);
     assert(strstr(plus_vita_app_view(app).body,"EXPERIMENTAL PS5"));
+    assert(strstr(plus_vita_app_view(app).body,"November 16, 2026")||strstr(plus_vita_app_view(app).body,"16/11/2026"));
     discover=click(app,PLUS_VITA_ACTION_PLAY);
     assert(discover.kind==PLUS_VITA_EFFECT_PLAY);
     assert(!strcmp(discover.datacenter,PLUS_VITA_DC_DISCOVER));

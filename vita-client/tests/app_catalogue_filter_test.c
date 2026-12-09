@@ -26,7 +26,7 @@ int main(void){
  PlusVitaAppView v=plus_vita_app_view(app);
  assert(v.screen==PLUS_VITA_APP_CATALOGUE && v.list_total==5 && v.platform_filter==0);
  assert(v.actions[v.list_count].id==PLUS_VITA_ACTION_SEARCH);
- assert(v.action_count==v.list_count+4);
+ assert(v.action_count==v.list_count+10);
  tap(app,PLUS_VITA_ACTION_PLATFORM_FILTER);v=plus_vita_app_view(app);
  assert(v.screen==PLUS_VITA_APP_FILTER_DIALOG&&v.action_count==7);
  tap(app,PLUS_VITA_ACTION_FILTER_PS3);v=plus_vita_app_view(app);

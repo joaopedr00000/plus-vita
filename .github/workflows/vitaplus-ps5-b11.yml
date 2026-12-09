@@ -1,7 +1,7 @@
 name: VitaPlus B11.3 experimental HEVC GXM
 on:
   push:
-    branches: ['experimental/ps5-b11']
+    branches: ['experimental/ps5-b11', 'experimental/ps5-cloud-b11-recovery']
     paths:
       - 'vita-client/**'
       - 'tools/build-vita-hevc.sh'
@@ -114,7 +114,12 @@ jobs:
         run: |
           cmake --build build/b9 --parallel 2
           mkdir -p dist
-          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b11.3-$VARIANT.vpk"
+          if [ "$GITHUB_REF" = "refs/heads/experimental/ps5-cloud-b11-recovery" ]; then
+            cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-B11.3-Cloud-UI-Status-$VARIANT.vpk"
+          else
+            cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-b11.3-$VARIANT.vpk"
+          fi
+          unzip -t dist/*.vpk
           cp release/v0.0.7-b11.3-experimental.md dist/
           cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
           git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
