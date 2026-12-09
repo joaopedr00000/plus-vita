@@ -212,7 +212,9 @@ static uint32_t secondary(Canvas *d,uint32_t fallback){
     return d->custom?d->secondary:fallback;
 #endif
 }
+#if !PLUS_VITA_REMOTEPLAY_BETA
 static uint32_t tint(Canvas *d,uint32_t fallback,unsigned amount){return d->custom?mix(RGB(18,18,20),d->secondary,amount):fallback;}
+#endif
 static uint32_t readable(Canvas *d,uint32_t fallback){
 #if PLUS_VITA_REMOTEPLAY_BETA
     return mix(primary(d,fallback),RGB(255,255,255),105);
