@@ -201,11 +201,21 @@ static void theme_header(Canvas *d,const PlusVitaAppView *v)
 }
 static void library_background(Canvas *d)
 {
-    /* A subdued graphite canvas, softly tinted by the existing saved theme. */
-    uint32_t top=tint(d,RGB(28,28,31),20),bottom=tint(d,RGB(12,12,14),7);
-    for(int y=0;y<HEIGHT;y++)
-        rectangle(d,0,y,WIDTH,1,mix(top,bottom,(unsigned)(y*255/(HEIGHT-1))));
-    rectangle(d,0,497,960,47,RGB(10,10,12));
+	for(int y=0;y<HEIGHT;y++)rectangle(d,0,y,WIDTH,1,RGB(12+y*6/544,12+y*6/544,14+y*6/544));
+	/* Two layered gold ribbons: precomputed integer curves, no texture I/O. */
+	for(int x=397;x<960;x++){
+		int delta=x-755;
+		int upper=36+(delta*delta)/2600+(960-x)/14;
+		int lower=485-((x-550)*(x-550))/3000+(x-400)/45;
+		for(int b=0;b<14;b++){
+			int shade=14-b;
+			rectangle(d,x,upper+b*3,1,3,tint(d,RGB(18+shade*3,17+shade*2,19+shade),(unsigned)shade*8));
+			rectangle(d,x,lower-b*3,1,3,tint(d,RGB(18+shade*3,17+shade*2,19+shade),(unsigned)shade*8));
+		}
+		rectangle(d,x,upper,1,1,secondary(d,RGB(186,148,66)));
+		rectangle(d,x,lower,1,1,secondary(d,RGB(163,127,53)));
+	}
+	rectangle(d,0,497,960,47,RGB(10,10,12));
 }
 static void library_status(Canvas *d,const PlusVitaAppView *v)
 {
@@ -244,9 +254,8 @@ static void theme_button_text(Canvas *d,const char *value,int x,int y,TextRole r
  * Preserve the library's exact colors, corner radii and focus treatment. */
 static void catalogue_button_surface(Canvas *d,const PlusVitaAppButton *b,bool focus,bool filled,int rad)
 {
-    uint32_t edge=focus?readable(d,MENU_ACCENT):filled?primary(d,RGB(255,216,125)):RGB(54,54,58);
-    uint32_t surface=filled?mix(primary(d,RGB(255,216,126)),secondary(d,RGB(185,137,44)),128):RGB(35,35,38);
-    outline(d,b->x,b->y,b->width,b->height,rad>5?5:rad,edge,surface,surface);
+    uint32_t edge=(filled||focus)?primary(d,RGB(255,216,125)):RGB(119,119,123);
+    outline(d,b->x,b->y,b->width,b->height,rad,edge,filled?primary(d,RGB(255,216,126)):RGB(36,36,38),filled?secondary(d,RGB(185,137,44)):RGB(21,21,23));
 }
 static uint32_t catalogue_button_ink(Canvas *d,bool filled)
 {
@@ -256,21 +265,31 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 {
 	const PlusVitaAppButton *b=&v->actions[index];
 	bool focus=index==v->selected,pressed=v->touch_pressed&&index==v->pressed_index;
-    if(b->id==PLUS_VITA_ACTION_GAME&&index<v->list_count){
-        bool chosen=v->focus==v->list_first+index;
-        const PlusVitaCatalogEntry *game=v->games[index];
-        bool selected=chosen||focus||pressed;
-        uint32_t edge=selected?readable(d,MENU_ACCENT):RGB(38,38,42);
-        outline(d,b->x,b->y,b->width,120,7,edge,RGB(26,26,29),RGB(17,17,20));
-        if(selected)outline(d,b->x+1,b->y+1,b->width-2,118,6,primary(d,MENU_ACCENT),RGB(26,26,29),RGB(17,17,20));
-        const PlusVitaCoverImage *art=game?plus_vita_covers_find(covers,game->cover_url):NULL;
-        library_art(d,art,b->x+4,b->y+4,b->width-8,112,true);
-        if(!art||art->state!=PLUS_VITA_COVER_READY)
-            text(d,localized(d,"No cover"),b->x+12,b->y+44,TEXT_MICRO,b->width-24,30,false,MENU_MUTED);
-        if(selected)rectangle(d,b->x+4,b->y+124,b->width-8,2,primary(d,MENU_ACCENT));
-        text(d,b->label,b->x+3,b->y+130,TEXT_MICRO,b->width-6,32,true,selected?MENU_WHITE:MENU_MUTED);
-        return;
-    }
+	if(b->id==PLUS_VITA_ACTION_GAME&&index<v->list_count){
+		bool chosen=v->focus==v->list_first+index;const PlusVitaCatalogEntry *game=v->games[index];
+		if(chosen||focus||pressed)outline(d,b->x,b->y,b->width,b->height,9,primary(d,RGB(249,213,122)),tint(d,RGB(96,79,43),84),pressed?tint(d,RGB(95,70,28),108):tint(d,RGB(43,34,20),34));
+		else rectangle(d,b->x+8,b->y+b->height-1,b->width-16,1,RGB(51,51,53));
+		const PlusVitaCoverImage *art=game?plus_vita_covers_find(covers,game->cover_url):NULL;
+		library_art(d,art,b->x+7,b->y+4,67,42,true);
+        if(!art||art->state!=PLUS_VITA_COVER_READY){
+            int x=b->x+40,y=b->y+25;
+            outline(d,x-12,y-9,24,18,4,RGB(91,91,96),RGB(30,30,33),RGB(25,25,27));
+            line(d,x-8,y+4,x-2,y-2,1,MENU_MUTED);line(d,x-2,y-2,x+3,y+4,1,MENU_MUTED);
+            line(d,x+3,y+4,x+8,y-1,1,MENU_MUTED);
+        }
+		const char *label=b->label;
+        if(chosen&&v->preview_title_offset&&label){
+            unsigned step=v->preview_title_offset;
+            while(step--&&*label){label++;while(((unsigned char)*label&0xc0u)==0x80u)label++;}
+            if(!*label)label=b->label;
+        }
+		text(d,label,b->x+87,b->y+6,TEXT_HINT,222,38,true,MENU_WHITE);
+		if(game&&game->platform[0]){
+			outline(d,b->x+315,b->y+13,43,23,7,chosen?readable(d,MENU_ACCENT):RGB(111,111,115),RGB(26,26,28),RGB(18,18,20));
+			text(d,game->platform,b->x+323,b->y+14,TEXT_MICRO,32,22,false,MENU_WHITE);
+		}
+		return;
+	}
 	if(b->id==PLUS_VITA_ACTION_BACK)return; /* painted with footer icon; hitbox remains live */
 	bool filter=b->id>=PLUS_VITA_ACTION_FILTER_ALL&&b->id<=PLUS_VITA_ACTION_FILTER_OWNED;
 	bool active=filter&&(unsigned)(b->id-PLUS_VITA_ACTION_FILTER_ALL)==v->platform_filter;
@@ -282,14 +301,14 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 		ring(d,b->x+19,b->y+13,7,2,MENU_MUTED);line(d,b->x+24,b->y+18,b->x+30,b->y+24,2,MENU_MUTED);
 		text(d,label,b->x+45,b->y+4,TEXT_HINT,b->width-50,b->height-7,false,MENU_BODY);
 	}else if(play){
-		int cx=b->x+24;
+		int cx=b->x+100;
 		for(int j=-9;j<=9;j++)rectangle(d,cx-7,b->y+23+j,15-((j<0?-j:j)*15/10),1,(d->custom?pv_theme_ink(mix(d->primary,d->secondary,128)):MENU_INK));
 		/* Long experimental label needs the complete button width. */
 		bool ps5=v->detail&&(v->detail->ps5_stream_id[0]||pv_catalog_platform(v->detail->platform)==3);
 		if(ps5){
-			round_gradient(d,b->x+2,b->y+2,b->width-4,b->height-4,4,mix(primary(d,RGB(255,216,126)),secondary(d,RGB(185,137,44)),128),mix(primary(d,RGB(255,216,126)),secondary(d,RGB(185,137,44)),128));
+			round_gradient(d,b->x+2,b->y+2,b->width-4,b->height-4,7,primary(d,RGB(255,216,126)),secondary(d,RGB(185,137,44)));
 			theme_button_text(d,label,b->x+15,b->y+10,TEXT_CONTROL,b->width-30,34,false,catalogue_button_ink(d,true),true);
-		}else theme_button_text(d,label,cx+18,b->y+6,TEXT_CONTROL,b->width-50,36,false,catalogue_button_ink(d,true),true);
+		}else theme_button_text(d,label,cx+15,b->y+8,TEXT_TITLE,b->width-115,38,false,catalogue_button_ink(d,true),true);
 	}else {
 		int inset=filter?15:10;
 		theme_button_text(d,label,b->x+inset,b->y+3,filter?TEXT_HINT:TEXT_MICRO,b->width-inset-5,b->height-4,false,catalogue_button_ink(d,filled),filled);
@@ -352,45 +371,62 @@ static void library_watermark(Canvas *d,const PlusVitaCoverImage *image)
         }
     }
 }
-/* Native Cloud catalogue: a large selected-game title, real artwork, and
- * a single horizontal strip. Navigation and entitlement checks are unchanged. */
+/* Keep the 234x318 cover well and its exact aspect fit. The two-tone
+ * frame is entirely outside it; both colors follow the active theme. */
+static void library_cover_frame(Canvas *d)
+{
+    uint32_t p=primary(d,RGB(255,216,125)),s=secondary(d,RGB(185,137,44));
+    round_gradient(d,409,113,252,336,15,mix(RGB(12,12,14),p,55),mix(RGB(12,12,14),s,55));
+    round_gradient(d,411,115,248,332,14,p,s);
+    round_gradient(d,413,117,244,328,12,RGB(19,19,21),RGB(19,19,21));
+    round_gradient(d,415,119,240,324,10,p,s);
+}
 static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)
 {
-    const PlusVitaCoverImage *art=v->detail&&v->preview_eligible?
+    const PlusVitaCoverImage *focused_art=v->detail&&v->preview_eligible?
         plus_vita_covers_find(covers,v->detail->cover_url):NULL;
-    library_background(d);
-    library_watermark(d,art);
-    rectangle(d,0,0,960,60,RGB(14,14,17));
-    theme_header(d,v);library_status(d,v);
-    text(d,localized(d,"Cloud Streaming"),248,8,TEXT_TITLE,450,42,false,MENU_WHITE);
-    rectangle(d,0,60,960,1,RGB(54,54,58));
-    if(v->detail){
-        const PlusVitaCatalogEntry *g=v->detail;
-        bool ps5=g->ps5_stream_id[0]||pv_catalog_platform(g->platform)==3;
-        text(d,g->name,36,121,TEXT_HEADING,638,76,true,MENU_WHITE);
-        text(d,g->ps2_classic?"PS2":g->platform[0]?g->platform:localized(d,"Not specified"),36,200,TEXT_BODY,88,30,false,readable(d,MENU_ACCENT));
-        const char *info=ps5?(g->launch_id_valid?"PS5 experimental - select to test.":"PS5 experimental - browse only."):g->launch_id_valid?"Check eligibility":"Unavailable";
-        text(d,localized(d,info),128,201,TEXT_HINT,510,34,true,MENU_BODY);
-        library_art(d,art,744,116,180,172,false);
-        if(!art||art->state!=PLUS_VITA_COVER_READY){
-            const char *status=!g->cover_url[0]?"No cover":!covers||(art&&art->state==PLUS_VITA_COVER_FAILED)?"Cover unavailable":"Loading cover";
-            text(d,localized(d,status),756,184,TEXT_MICRO,156,44,true,MENU_MUTED);
-        }
-        if(g->in_library)text(d,localized(d,"In your library - access checked at launch"),350,248,TEXT_MICRO,366,40,true,MENU_MUTED);
-    }else{
-        text(d,localized(d,v->title?v->title:"No cloud games found."),36,132,TEXT_TITLE,888,120,true,MENU_BODY);
-    }
-    text(d,localized(d,v->platform_filter==4?"My Library":"Browse games"),24,292,TEXT_BODY,450,28,false,MENU_WHITE);
-    if(v->list_total>v->list_count&&v->list_count){
-        int width=180,thumb=(int)((size_t)width*v->list_count/v->list_total);
-        if(thumb<12)thumb=12;
-        int offset=(int)((size_t)(width-thumb)*v->list_first/(v->list_total-v->list_count));
-        rectangle(d,756,306,width,3,RGB(52,52,56));
-        rectangle(d,756+offset,306,thumb,3,readable(d,MENU_ACCENT));
-    }
-    for(size_t j=0;j<v->action_count;j++)library_button(d,v,covers,j);
-    rectangle(d,0,497,960,47,RGB(10,10,12));
-    footer(d,v);
+	library_background(d);library_watermark(d,focused_art);theme_header(d,v);
+	rectangle(d,228,12,1,30,readable(d,MENU_ACCENT));
+	text(d,localized(d,"Game Library"),248,5,TEXT_CONTROL,490,30,false,MENU_WHITE);
+	text(d,v->subtitle,248,34,TEXT_MICRO,500,23,false,MENU_MUTED);
+	library_status(d,v);text(d,PLUS_VITA_BUILD_LABEL,865,56,TEXT_MICRO,89,25,false,MENU_MUTED);
+	rectangle(d,325,65,1,24,RGB(150,150,153));
+	rectangle(d,0,104,960,1,RGB(75,75,78));rectangle(d,395,105,1,392,RGB(75,75,78));rectangle(d,0,497,960,1,RGB(75,75,78));
+	if(v->list_total>v->list_count&&v->list_count){
+		int thumb=(int)((size_t)v->list_height*v->list_count/v->list_total);if(thumb<8)thumb=8;
+		int offset=(int)((size_t)(v->list_height-thumb)*v->list_first/(v->list_total-v->list_count));
+		round_gradient(d,385,v->list_y,8,v->list_height,4,RGB(42,42,45),RGB(28,28,30));
+        round_gradient(d,385,v->list_y+offset,8,thumb,4,primary(d,RGB(255,216,125)),secondary(d,RGB(185,137,44)));
+	}
+	bool ps5=v->detail?(v->detail->ps5_stream_id[0]||pv_catalog_platform(v->detail->platform)==3):v->platform_filter==3;
+	if(v->detail){
+		const PlusVitaCatalogEntry *g=v->detail;
+		const PlusVitaCoverImage *art=focused_art;
+        library_cover_frame(d);
+		library_art(d,art,418,122,234,318,false);
+		if(!art||art->state!=PLUS_VITA_COVER_READY){
+			const char *status=!g->cover_url[0]?"No cover":!covers||(art&&art->state==PLUS_VITA_COVER_FAILED)?"Cover unavailable":"Loading cover";
+			text(d,localized(d,status),432,263,TEXT_HINT,208,60,true,MENU_MUTED);
+		}
+		text(d,g->name,670,117,TEXT_TITLE,270,57,true,MENU_WHITE);
+		outline(d,672,177,57,25,7,readable(d,MENU_ACCENT),RGB(24,24,26),RGB(15,15,17));
+		text(d,g->ps2_classic?"PS2":g->platform[0]?g->platform:localized(d,"Not specified"),681,179,TEXT_HINT,46,23,false,readable(d,MENU_ACCENT));
+		if(ps5)text(d,localized(d,g->launch_id_valid?"PS5 experimental - select to test.":"PS5 experimental - browse only."),672,207,TEXT_MICRO,264,56,true,readable(d,MENU_ACCENT));
+		else text(d,localized(d,"Cloud streaming"),672,210,TEXT_BODY,264,46,true,MENU_BODY);
+		rectangle(d,672,270,264,1,RGB(108,108,110));
+		text(d,localized(d,"Status:"),678,279,TEXT_HINT,105,23,false,MENU_MUTED);
+		text(d,localized(d,g->launch_id_valid?"Check eligibility":"Unavailable"),789,279,TEXT_HINT,147,23,false,readable(d,MENU_ACCENT));
+		text(d,localized(d,"Platform:"),678,303,TEXT_HINT,105,23,false,MENU_MUTED);
+		text(d,g->ps2_classic?"PS2":g->platform[0]?g->platform:localized(d,"Not specified"),789,303,TEXT_HINT,147,23,false,MENU_WHITE);
+		text(d,localized(d,"Game ID:"),678,326,TEXT_HINT,105,23,false,MENU_MUTED);
+		text(d,g->launch_id_valid?g->id:localized(d,"Unavailable"),789,326,TEXT_MICRO,147,23,false,MENU_WHITE);
+		if(g->in_library)text(d,localized(d,"In your library - access checked at launch"),678,350,TEXT_MICRO,258,34,true,readable(d,MENU_ACCENT));
+	}else{
+		text(d,localized(d,v->title?v->title:"No cloud games found."),24,145,TEXT_BODY,350,100,true,MENU_BODY);
+		if(ps5)text(d,localized(d,"No PS5 titles returned for this account or catalogue request."),418,150,TEXT_BODY,510,100,true,readable(d,MENU_ACCENT));
+	}
+	for(size_t j=0;j<v->action_count;j++)library_button(d,v,covers,j);
+	footer(d,v);
 }
 /* All non-library screens use the same header, dark cards, ribbons and footer.
  * Hitboxes come from the application model, never from a static screenshot. */
@@ -401,11 +437,7 @@ static void menu_card(Canvas *d,const PlusVitaAppView *v,size_t index)
     /* Same active fill as the library's Play/filter buttons; no extra strokes,
      * invented symbols, or decorative arrows. Touch and pad hitboxes unchanged. */
     bool filled=focus||pressed;
-    if(filled)catalogue_button_surface(d,b,focus,true,5);
-    else {
-        rectangle(d,b->x,b->y,b->width,b->height,RGB(24,24,27));
-        rectangle(d,b->x+12,b->y+b->height-1,b->width-24,1,RGB(49,49,53));
-    }
+    catalogue_button_surface(d,b,focus,filled,9);
     int reserve=0;
     if(v->screen==PLUS_VITA_APP_STREAM_OPTIONS&&b->id>=PLUS_VITA_ACTION_OPT_REORDER&&b->id<=PLUS_VITA_ACTION_OPT_HUD){
         bool checked=b->id==PLUS_VITA_ACTION_OPT_HUD?v->stream_hud:pv_opt(v->stream_options,1u<<(b->id-PLUS_VITA_ACTION_OPT_REORDER));
@@ -499,7 +531,7 @@ static void menu_chrome(Canvas *d,const PlusVitaAppView *v)
 {
     library_background(d);
     /* Darken the shared header/footer independently of any custom wallpaper. */
-    rectangle(d,0,0,960,64,RGB(14,14,17));
+    round_gradient(d,0,0,960,64,0,RGB(13,13,15),RGB(23,23,25));
     theme_header(d,v);rectangle(d,228,12,1,30,readable(d,MENU_ACCENT));
     text(d,v->title?v->title:"VitaPlus",248,4,TEXT_COMPACT,500,31,false,MENU_WHITE);
     text(d,v->subtitle,248,34,TEXT_MICRO,500,24,false,MENU_MUTED);

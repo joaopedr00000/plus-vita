@@ -923,11 +923,11 @@ static void catalogue_view(PlusVitaApp *app)
 	if(app->matches_count){
 		list_viewport(app->matches_count,7,app->catalogue_selection,&app->catalogue_first);
 		v.list_total=app->matches_count;v.list_first=app->catalogue_first;v.focus=app->catalogue_selection;
-		v.list_x=24;v.list_y=323;v.list_width=912;v.row_step=131;v.list_height=162;
+		v.list_x=14;v.list_y=116;v.list_width=368;v.row_step=51;v.list_height=357;
 		for(size_t j=v.list_first;j<app->matches_count&&j<v.list_first+7;j++){
 			const PlusVitaCatalogEntry *g=&app->catalogue[app->matches[j]];
 			v.games[v.action_count]=g;
-			v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_GAME,g->name,24+(int)(j-v.list_first)*131,323,126,162};
+			v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_GAME,g->name,14,116+(int)(j-v.list_first)*51,368,49};
 		}
 		v.list_count=v.action_count;
 		v.selected=app->catalogue_selection-v.list_first;
@@ -940,7 +940,7 @@ static void catalogue_view(PlusVitaApp *app)
 	if(app->search[0])v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_CLEAR_SEARCH,"Clear search",263,62,46,32};
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_PLATFORM_FILTER,app->filter_button,343,62,480,32};
 	if(v.detail)v.actions[v.action_count++]=(PlusVitaAppButton){v.detail->launch_id_valid?PLUS_VITA_ACTION_PLAY:PLUS_VITA_ACTION_DISABLED,
-		v.detail->launch_id_valid?((v.detail->ps5_stream_id[0]||pv_catalog_platform(v.detail->platform)==3)?"Experimental test":"Play"):"Play unavailable",36,240,292,44};
+		v.detail->launch_id_valid?((v.detail->ps5_stream_id[0]||pv_catalog_platform(v.detail->platform)==3)?"Experimental test":"Play"):"Play unavailable",672,386,264,46};
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_BACK,"Back",866,500,80,36};
 	app->view=v;
 #else

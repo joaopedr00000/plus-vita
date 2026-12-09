@@ -157,9 +157,6 @@ static bool flow_event(PlusVitaUiFlow *flow, PlusVitaAppEvent event, uint64_t sa
 			flow->touch_list=false;flow->touch_captured=false;return false;
 		}
 		int dy=flow->touch_start_y-event.y;
-#if PLUS_VITA_ADAPTIVE_STREAM
-        if(touch_view.screen==PLUS_VITA_APP_CATALOGUE)dy=flow->touch_start_x-event.x;
-#endif
 		if(abs(dy)>=TOUCH_DRAG_PIXELS || abs(event.x-flow->touch_start_x)>=TOUCH_DRAG_PIXELS)
 			flow->touch_dragging=true;
 		if(flow->touch_dragging) {
