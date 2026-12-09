@@ -9,6 +9,8 @@
 #if PLUS_VITA_REMOTEPLAY_BETA
 #include "material_masks.h"
 #include "orbis_background.h"
+#include "modern_button_png.h"
+#include "../../third_party/stb_image.h"
 #endif
 #if PLUS_VITA_ADAPTIVE_STREAM
 #include "i18n.h"
@@ -132,6 +134,7 @@ static void ring(Canvas *d,int cx,int cy,int rad,int thick,uint32_t color)
 		if(q<=rad*rad&&q>=(rad-thick)*(rad-thick))rectangle(d,cx+x,cy+y,1,1,color);
 	}
 }
+#if !PLUS_VITA_REMOTEPLAY_BETA
 static void symbol(Canvas *d,int cx,int cy,unsigned type,uint32_t color)
 {
 	if(type==0){rectangle(d,cx-5,cy-5,11,2,color);rectangle(d,cx-5,cy+4,11,2,color);rectangle(d,cx-5,cy-5,2,11,color);rectangle(d,cx+4,cy-5,2,11,color);}
@@ -144,6 +147,7 @@ static void symbol(Canvas *d,int cx,int cy,unsigned type,uint32_t color)
 		rectangle(d,cx-7,cy-2,15,5,color);
 	}
 }
+#endif
 /* The decoder letterboxes artwork into 128x128. Strip its padding for
  * both the existing aspect-fit preview and the new backdrop. */
 typedef struct {int left,top,width,height;} LibraryArtBounds;
@@ -425,8 +429,32 @@ static void library_button(Canvas *d,const PlusVitaAppView *v,const PlusVitaCove
 /* Shared native PlayStation glyph: exactly the catalogue's rim and colors. */
 static void control_glyph(Canvas *d,int x,int y,unsigned type)
 {
+#if PLUS_VITA_REMOTEPLAY_BETA
+    /* Decode original Kenney PNGs once; no hand-drawn guide glyphs. */
+    static unsigned char rgba[5][64*64*4],state[5];
+    if(type>=5)return;
+    if(!state[type]){
+        int w=0,h=0,n=0;
+        unsigned char *p=stbi_load_from_memory(pv_button_png[type].bytes,(int)pv_button_png[type].size,&w,&h,&n,4);
+        state[type]=2;
+        if(p&&w==64&&h==64){memcpy(rgba[type],p,64*64*4);state[type]=1;}
+        stbi_image_free(p);
+    }
+    if(state[type]!=1){
+        static const char *const fallback[]={"S","T","X","O","+"};
+        text(d,fallback[type],x-7,y-11,TEXT_HINT,18,24,false,MENU_WHITE);return;
+    }
+    enum {SIZE=28};
+    for(int dy=0;dy<SIZE;dy++)for(int dx=0;dx<SIZE;dx++){
+        int px=x-SIZE/2+dx,py=y-SIZE/2+dy;
+        if(px<0||px>=WIDTH||py<0||py>=HEIGHT)continue;
+        const unsigned char *p=rgba[type]+(((dy*64+32)/SIZE)*64+(dx*64+32)/SIZE)*4;
+        if(p[3]){uint32_t *dst=d->pixels+py*d->pitch+px;*dst=mix(*dst,RGB(p[0],p[1],p[2]),p[3]);}
+    }
+#else
     ring(d,x,y,12,1,RGB(105,105,109));
     symbol(d,x,y,type,type==2?MENU_WHITE:readable(d,MENU_ACCENT));
+#endif
 }
 static void footer(Canvas *d,const PlusVitaAppView *v)
 {
