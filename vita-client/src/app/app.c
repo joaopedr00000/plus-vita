@@ -954,13 +954,20 @@ static void catalogue_view(PlusVitaApp *app)
 		PV_TR(pv_catalog_filter_name(app->platform_filter)));
 	snprintf(app->search_button,sizeof(app->search_button),"%s",app->search[0]?app->search:PV_TR("Search games..."));
 	if(app->matches_count){
-		list_viewport(app->matches_count,7,app->catalogue_selection,&app->catalogue_first);
+		list_viewport(app->matches_count,PLUS_VITA_REMOTEPLAY_BETA?5:7,app->catalogue_selection,&app->catalogue_first);
 		v.list_total=app->matches_count;v.list_first=app->catalogue_first;v.focus=app->catalogue_selection;
 		v.list_x=14;v.list_y=116;v.list_width=368;v.row_step=51;v.list_height=357;
-		for(size_t j=v.list_first;j<app->matches_count&&j<v.list_first+7;j++){
+#if PLUS_VITA_REMOTEPLAY_BETA
+        v.list_x=248;v.list_y=328;v.list_width=694;v.row_step=138;v.list_height=160;
+#endif
+		for(size_t j=v.list_first;j<app->matches_count&&j<v.list_first+(PLUS_VITA_REMOTEPLAY_BETA?5u:7u);j++){
 			const PlusVitaCatalogEntry *g=&app->catalogue[app->matches[j]];
 			v.games[v.action_count]=g;
+			#if PLUS_VITA_REMOTEPLAY_BETA
+            v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_GAME,g->name,248+(int)(j-v.list_first)*140,328,132,160};
+#else
 			v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_GAME,g->name,14,116+(int)(j-v.list_first)*51,368,49};
+#endif
 		}
 		v.list_count=v.action_count;
 		v.selected=app->catalogue_selection-v.list_first;
@@ -969,6 +976,19 @@ static void catalogue_view(PlusVitaApp *app)
 	if(!v.detail)v.title=app->platform_filter==4?(app->search[0]?"No search results.":app->library_complete?"No library games found.":"Library unavailable or incomplete. Sign in again."):(app->search[0]?"No search results.":"No cloud games found.");
     if(app->platform_filter==4)v.subtitle=app->library_complete?"MY LIBRARY - CLOUD TITLES":"MY LIBRARY - RESULTS MAY BE INCOMPLETE";
 	if(app->search_focus||!v.list_count)v.selected=v.action_count;
+	#if PLUS_VITA_REMOTEPLAY_BETA
+    v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_SEARCH,app->search_button,20,78,app->search[0]?154:204,44};
+    if(app->search[0])v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_CLEAR_SEARCH,"Clear search",178,78,46,44};
+    const unsigned filters[]={0,5,1,2,3,4};
+    for(unsigned i=0;i<6;i++){
+        unsigned n=filters[i];PlusVitaAppAction id=n==5?PLUS_VITA_ACTION_FILTER_PS2:(PlusVitaAppAction)(PLUS_VITA_ACTION_FILTER_ALL+n);
+        v.actions[v.action_count++]=(PlusVitaAppButton){id,pv_catalog_filter_name(n),20,130+(int)i*44,204,40};
+    }
+    if(v.detail)v.actions[v.action_count++]=(PlusVitaAppButton){v.detail->launch_id_valid?PLUS_VITA_ACTION_PLAY:PLUS_VITA_ACTION_DISABLED,
+        v.detail->launch_id_valid?((v.detail->ps5_stream_id[0]||pv_catalog_platform(v.detail->platform)==3)?"Experimental test":"Stream now"):"Play unavailable",266,238,310,48};
+    v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_CHANGE_MODE,"Change streaming mode",20,422,204,56};
+    v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_BACK,"Back",866,500,80,36};
+#else
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_SEARCH,app->search_button,21,62,app->search[0]?238:288,32};
 	if(app->search[0])v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_CLEAR_SEARCH,"Clear search",263,62,46,32};
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_PLATFORM_FILTER,app->filter_button,343,62,480,32};
@@ -978,6 +998,7 @@ static void catalogue_view(PlusVitaApp *app)
     v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_CHANGE_MODE,"Change streaming mode",672,443,264,44};
 #endif
 	v.actions[v.action_count++]=(PlusVitaAppButton){PLUS_VITA_ACTION_BACK,"Back",866,500,80,36};
+#endif
 	app->view=v;
 #else
 	PlusVitaAppView view = {
@@ -1830,7 +1851,11 @@ PlusVitaAppEffect plus_vita_app_dispatch(PlusVitaApp *app, PlusVitaAppEvent even
 		if(action==PLUS_VITA_ACTION_SEARCH) return plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_SEARCH});
 		else if(action==PLUS_VITA_ACTION_PLATFORM_FILTER) return plus_vita_app_dispatch(app,(PlusVitaAppEvent){.kind=PLUS_VITA_EVENT_PLATFORM_FILTER});
 #if PLUS_VITA_ADAPTIVE_STREAM
-		else if(view->screen==PLUS_VITA_APP_FILTER_DIALOG){
+		else if(view->screen==PLUS_VITA_APP_FILTER_DIALOG
+#if PLUS_VITA_REMOTEPLAY_BETA
+            ||(view->screen==PLUS_VITA_APP_CATALOGUE&&(action==PLUS_VITA_ACTION_FILTER_PS2||(action>=PLUS_VITA_ACTION_FILTER_ALL&&action<=PLUS_VITA_ACTION_FILTER_OWNED)))
+#endif
+        ){
             if(action==PLUS_VITA_ACTION_BACK){catalogue_view(app);return effect;}
             if(action==PLUS_VITA_ACTION_FILTER_PS2||(action>=PLUS_VITA_ACTION_FILTER_ALL&&action<=PLUS_VITA_ACTION_FILTER_OWNED)){
                 app->platform_filter=action==PLUS_VITA_ACTION_FILTER_PS2?5u:(unsigned)(action-PLUS_VITA_ACTION_FILTER_ALL);

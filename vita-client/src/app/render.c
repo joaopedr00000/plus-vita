@@ -356,10 +356,16 @@ static void theme_button_text(Canvas *d,const char *value,int x,int y,TextRole r
 static void catalogue_button_surface(Canvas *d,const PlusVitaAppButton *b,bool focus,bool filled,int rad)
 {
     uint32_t accent=primary(d,RGB(233,197,117));
+    #if PLUS_VITA_REMOTEPLAY_BETA
+    uint32_t edge=focus?readable(d,accent):RGB(37,59,93);
+    uint32_t surface=filled?mix(RGB(13,33,65),accent,focus?90:48):RGB(13,28,52);
+    outline(d,b->x,b->y,b->width,b->height,rad,edge,surface,mix(surface,RGB(4,14,33),65));
+#else
     uint32_t edge=focus?accent:RGB(55,60,70);
     uint32_t surface=filled?mix(RGB(34,39,49),accent,focus?36:22):RGB(30,34,43);
     outline(d,b->x,b->y,b->width,b->height,rad>5?5:rad,edge,surface,surface);
     if(focus&&b->height>=28) rectangle(d,b->x+1,b->y+6,2,b->height-12,accent);
+#endif
 }
 static uint32_t catalogue_button_ink(Canvas *d,bool filled)
 {
@@ -480,6 +486,7 @@ static void footer(Canvas *d,const PlusVitaAppView *v)
  * existing decoded cover, crop to fill and softly scale at half resolution
  * directly into the backbuffer: no new download, texture or cache allocation.
  * Keep the original left column, footer and all input hitboxes intact. */
+#if !PLUS_VITA_REMOTEPLAY_BETA
 static void library_watermark(Canvas *d,const PlusVitaCoverImage *image)
 {
     if(!image||image->state!=PLUS_VITA_COVER_READY)return;
@@ -519,8 +526,54 @@ static void library_cover_frame(Canvas *d)
 {
     outline(d,415,119,240,324,4,RGB(72,78,88),RGB(15,17,22),RGB(15,17,22));
 }
+#endif
 static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCovers *covers)
 {
+#if PLUS_VITA_REMOTEPLAY_BETA
+    library_background(d);
+    rectangle(d,0,0,960,64,RGB(5,14,31));theme_header(d,v);library_status(d,v);
+    rectangle(d,228,12,1,30,RGB(63,91,130));
+    text(d,localized(d,v->platform_filter==4?"My games":"Cloud Streaming"),248,10,TEXT_TITLE,490,38,false,MENU_WHITE);
+    outline(d,12,72,220,418,12,RGB(34,57,91),RGB(13,28,54),RGB(7,19,41));
+    outline(d,242,72,704,224,12,RGB(42,68,110),RGB(18,42,80),RGB(6,19,41));
+    if(v->detail){
+        const PlusVitaCatalogEntry *g=v->detail;
+        const PlusVitaCoverImage *art=v->preview_eligible?plus_vita_covers_find(covers,g->cover_url):NULL;
+        if(art&&art->state==PLUS_VITA_COVER_READY){
+            library_art(d,art,634,78,304,210,false);
+        }else{
+            text(d,localized(d,g->cover_url[0]?"Loading cover":"No cover"),654,170,TEXT_HINT,264,45,true,MENU_MUTED);
+        }
+        text(d,g->name,264,94,TEXT_HEADING,352,96,true,MENU_WHITE);
+        const char *platform=g->ps2_classic?"PS2":g->platform;
+        text(d,platform,266,195,TEXT_COMPACT,100,32,false,readable(d,MENU_ACCENT));
+        text(d,localized(d,g->launch_id_valid?"Check eligibility":"Unavailable"),372,195,TEXT_HINT,220,32,false,MENU_MUTED);
+    }else text(d,v->title,264,120,TEXT_TITLE,640,100,true,MENU_WHITE);
+    text(d,localized(d,v->platform_filter==4?"My games":"Browse games"),248,302,TEXT_BODY,420,28,false,MENU_WHITE);
+    text(d,v->body,720,302,TEXT_MICRO,218,28,false,MENU_MUTED);
+    for(size_t j=0;j<v->action_count;j++){
+        const PlusVitaAppButton *b=&v->actions[j];
+        bool focus=j==v->selected|| (v->touch_pressed&&j==v->pressed_index);
+        if(b->id==PLUS_VITA_ACTION_GAME&&j<v->list_count){
+            const PlusVitaCatalogEntry *g=v->games[j];
+            const PlusVitaCoverImage *art=g?plus_vita_covers_find(covers,g->cover_url):NULL;
+            bool chosen=v->focus==v->list_first+j;
+            uint32_t edge=chosen||focus?readable(d,MENU_ACCENT):RGB(38,61,93);
+            outline(d,b->x,b->y,b->width,b->height,8,edge,RGB(20,37,63),RGB(8,19,39));
+            library_art(d,art,b->x+4,b->y+4,b->width-8,112,true);
+            if(!art||art->state!=PLUS_VITA_COVER_READY)material_icon(d,PV_ICON_DEVICE_GAMEPAD_2,b->x+46,b->y+43,40,MENU_MUTED);
+            text(d,b->label,b->x+6,b->y+120,TEXT_MICRO,b->width-12,36,true,MENU_WHITE);
+        }else if(b->id==PLUS_VITA_ACTION_FILTER_PS2||(b->id>=PLUS_VITA_ACTION_FILTER_ALL&&b->id<=PLUS_VITA_ACTION_FILTER_OWNED)){
+            unsigned filter=b->id==PLUS_VITA_ACTION_FILTER_PS2?5u:(unsigned)(b->id-PLUS_VITA_ACTION_FILTER_ALL);
+            bool active=v->platform_filter==filter;
+            uint32_t top=active?primary(d,MENU_ACCENT):RGB(14,29,54);
+            outline(d,b->x,b->y,b->width,b->height,7,active?readable(d,MENU_ACCENT):RGB(20,40,70),top,active?mix(top,RGB(8,25,59),120):top);
+            material_icon(d,filter==4?PV_ICON_USER:filter==0?PV_ICON_CLOUD:PV_ICON_DEVICE_GAMEPAD_2,b->x+9,b->y+8,24,MENU_WHITE);
+            text(d,b->label,b->x+43,b->y+7,TEXT_HINT,b->width-49,b->height-9,false,MENU_WHITE);
+        }else library_button(d,v,covers,j);
+    }
+    footer(d,v);
+#else
     const PlusVitaCoverImage *focused_art=v->detail&&v->preview_eligible?
         plus_vita_covers_find(covers,v->detail->cover_url):NULL;
 	library_background(d);library_watermark(d,focused_art);theme_header(d,v);
@@ -565,6 +618,7 @@ static void library_paint(Canvas *d,const PlusVitaAppView *v,const PlusVitaCover
 	}
 	for(size_t j=0;j<v->action_count;j++)library_button(d,v,covers,j);
 	footer(d,v);
+#endif
 }
 /* All non-library screens use the same header, dark cards, ribbons and footer.
  * Hitboxes come from the application model, never from a static screenshot. */
