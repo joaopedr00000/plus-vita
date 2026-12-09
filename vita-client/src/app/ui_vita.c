@@ -144,7 +144,21 @@ static bool display_open(UiDisplay *display)
 	display->branding=plus_vita_branding_load("app0:/branding");
 #if PLUS_VITA_ADAPTIVE_STREAM
 	display->library_logo=malloc(128u*128u*sizeof(uint32_t));
-	if(display->library_logo&&!plus_vita_cover_decode(pv_library_logo_jpeg,sizeof(pv_library_logo_jpeg),display->library_logo)){
+	bool logo_ok=false;
+#if PLUS_VITA_REMOTEPLAY_BETA
+    if(display->library_logo){
+        FILE *f=fopen("app0:/branding/modern-icon.jpg","rb");
+        if(f){
+            unsigned char bytes[16384];size_t count=fread(bytes,1,sizeof(bytes),f);
+            if(count>0&&count<sizeof(bytes)&&!ferror(f)&&fgetc(f)==EOF)
+                logo_ok=plus_vita_cover_decode(bytes,count,display->library_logo);
+            fclose(f);
+        }
+    }
+#else
+    if(display->library_logo)logo_ok=plus_vita_cover_decode(pv_library_logo_jpeg,sizeof(pv_library_logo_jpeg),display->library_logo);
+#endif
+    if(display->library_logo&&!logo_ok){
 		free(display->library_logo);display->library_logo=NULL;
 	}
 #endif

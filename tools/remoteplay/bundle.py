@@ -34,9 +34,11 @@ with zipfile.ZipFile(sys.argv[1]) as cloud,zipfile.ZipFile(sys.argv[2]) as rp:
     assert not any(n.startswith("branding/remoteplay/") or n=="remoteplay.self" for n in c)
     with zipfile.ZipFile(sys.argv[3],"w",zipfile.ZIP_DEFLATED) as out:
         for n in sorted(c):
-            if modern and n=="sce_sys/icon0.png":out.writestr(n,(modern/"icon0.png").read_bytes())
+            replacement={"sce_sys/icon0.png":"icon0.png","sce_sys/livearea/contents/bg.png":"bg.png","sce_sys/livearea/contents/startup.png":"startup.png","branding/splash.pvi":"splash.pvi","branding/wordmark.pvi":"wordmark.pvi"}
+            if modern and n in replacement:out.writestr(n,(modern/replacement[n]).read_bytes())
             else:out.writestr(n,cloud.read(n))
         if modern:
+            out.writestr("branding/modern-icon.jpg",(modern/"modern-icon.jpg").read_bytes())
             for n in ("ps3.png","ps4.png","ps5.png"):
                 out.writestr("branding/remoteplay/assets/modern/"+n,(modern/n).read_bytes())
             out.writestr("licenses/CONSOLE-PHOTOS-NOTICE.txt",(modern/"CONSOLE-PHOTOS-NOTICE.txt").read_bytes())
@@ -48,6 +50,10 @@ with zipfile.ZipFile(sys.argv[3]) as z:
     assert z.getinfo("remoteplay.self").file_size>0
     assert z.read("remoteplay.self")[:4] == b"SCE\0"
     assert z.getinfo("branding/remoteplay/assets/psn-ca-bundle.pem").file_size>0
+    if modern:
+        for name,asset in replacement.items():
+            assert z.read(name)==(modern/asset).read_bytes(),name
+        assert z.read("branding/modern-icon.jpg")== (modern/"modern-icon.jpg").read_bytes()
     # Current B13 updater constraints. Earlier versions require manual installation.
     assert len(entries(z))<=128
     assert sum(z.getinfo(n).file_size for n in entries(z))<=128*1024*1024

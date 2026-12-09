@@ -62,12 +62,12 @@ theme=theme[:start]+'''const UiTheme *ui_theme_current(void) {
   static bool initialized=false;
   if(!initialized){
     pv=THEMES[VITA_THEME_GRAPHITE];
-    pv.wave_top=(UiRgb){5,13,29};pv.wave_mid=(UiRgb){8,23,49};
-    pv.wave_bottom=(UiRgb){11,36,76};
-    pv.ink=(UiRgb){5,14,31};pv.wash=(UiRgb){8,19,40};
-    pv.deep=(UiRgb){15,30,57};pv.deep_edge=(UiRgb){40,65,101};
+    pv.wave_top=(UiRgb){12,12,14};pv.wave_mid=(UiRgb){18,18,20};
+    pv.wave_bottom=(UiRgb){25,25,27};
+    pv.ink=(UiRgb){10,10,12};pv.wash=(UiRgb){16,16,18};
+    pv.deep=(UiRgb){29,30,33};pv.deep_edge=(UiRgb){85,85,91};
     pv.glyph_bg_a=pv.wave_top;pv.glyph_bg_b=pv.wave_bottom;
-    UiRgb primary={67,156,255},secondary={25,78,157};
+    UiRgb primary={255,207,64},secondary={185,137,44};
     FILE *f=fopen("ux0:data/VitaPlus/Settings/theme.cfg","rb");
     if(f){
       unsigned mode=0,p=0,s=0;char a[8]={0},b[8]={0},extra;
@@ -93,18 +93,22 @@ edit("vita/src/ui/ui_top_bar.c",'''  if (!vita_rps5_logo)
     return 0;
   const float scale = (float)UI_TOPBAR_H / (float)vita2d_texture_get_height(vita_rps5_logo);
   vita2d_draw_texture_tint_scale(vita_rps5_logo, (float)UI_MARGIN_X, (float)UI_TOP_Y, scale, scale,
-''','''  ui_text_draw_face_centered_v(UI_FACE_T28, UI_MARGIN_X, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT, "VitaPlus");
-  return 145;
+''','''  static vita2d_texture *pv_brand=NULL;
+  static bool pv_brand_attempted=false;
+  if(!pv_brand_attempted){pv_brand_attempted=true;pv_brand=ui_load_png_linear("app0:/sce_sys/icon0.png");}
+  if(pv_brand)vita2d_draw_texture_tint_scale(pv_brand,(float)UI_MARGIN_X,(float)UI_TOP_Y,0.25f,0.25f,ui_layer_color(UI_TEXT));
+  ui_text_draw_face_centered_v(UI_FACE_T28, UI_MARGIN_X+40, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT, "VitaPlus");
+  return 185;
 #if 0
   const float scale = (float)UI_TOPBAR_H / (float)vita2d_texture_get_height(vita_rps5_logo);
   vita2d_draw_texture_tint_scale(vita_rps5_logo, (float)UI_MARGIN_X, (float)UI_TOP_Y, scale, scale,
 ''')
 edit("vita/src/ui/ui_top_bar.c","  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);","  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);\n#endif")
 edit("vita/src/ui/ui_top_bar.c","void ui_top_bar_draw(const char *banner_reason) {",'''void ui_top_bar_draw(const char *banner_reason) {
-  vita2d_draw_rectangle(0,0,960,64,RGBA8(5,14,31,255));
+  vita2d_draw_rectangle(0,0,960,64,RGBA8(12,12,14,255));
   vita2d_draw_rectangle(0,63,960,1,RGBA8(105,105,109,255));''')
 edit("vita/src/ui/ui_hint_row.c","void ui_hint_row_draw(const UiHintLayout *layout) {",'''void ui_hint_row_draw(const UiHintLayout *layout) {
-  vita2d_draw_rectangle(0,497,960,47,RGBA8(5,14,31,255));
+  vita2d_draw_rectangle(0,497,960,47,RGBA8(12,12,14,255));
   vita2d_draw_rectangle(0,497,960,1,RGBA8(105,105,109,255));''')
 # Early boot logging before discovery and UI. Failures return to the existing selector.
 edit("vita/src/main.c","static int vita_init() {",'''static void pv_boot_trace(const char *stage,int rc){
@@ -321,7 +325,7 @@ static void pv_photo(int model,int x,int y) {
 }
 static void pv_gallery_panel(UiRect r,bool focused) {
   ui_draw_rounded_rect(r.x,r.y,r.w,r.h,12,focused?UI_ACCENT:UI_PANEL_EDGE);
-  ui_draw_rounded_rect(r.x+2,r.y+2,r.w-4,r.h-4,10,focused?RGBA8(18,49,96,255):RGBA8(12,28,54,255));
+  ui_draw_rounded_rect(r.x+2,r.y+2,r.w-4,r.h-4,10,focused?UI_ACCENT_ZONE:UI_PANEL);
 }
 static void pv_gallery_name(const char *name,int x,int y,int width) {
   char buf[96];snprintf(buf,sizeof(buf),"%s",name?name:"");
@@ -357,7 +361,7 @@ static void pv_draw_gallery(void) {
     pv_gallery_name(s_items[i].name,r.x+16,r.y+194,r.w-32);
     ui_draw_circle(r.x+22,r.y+232,4,s_items[i].status_color);
     ui_text_draw_face_centered_v(UI_FACE_T16,r.x+34,r.y+218,28,s_items[i].status_color,s_items[i].status?s_items[i].status:"");
-    ui_draw_rounded_rect(r.x+14,r.y+248,r.w-28,26,6,selected?UI_ACCENT:RGBA8(36,62,99,255));
+    ui_draw_rounded_rect(r.x+14,r.y+248,r.w-28,26,6,selected?UI_ACCENT:UI_PANEL_EDGE);
     ui_text_draw_face_centered_v(UI_FACE_T16,r.x+32,r.y+248,26,UI_TEXT,"Connect");
   }
 }''')

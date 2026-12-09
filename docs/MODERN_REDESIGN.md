@@ -7,3 +7,6 @@ Based on B13, without modifying QR authentication, the account vault, network tr
 - Assets: console photos prepared in CI, not fetched on the Vita. PS3/PS4 Evan-Amos public domain; PS5 Osh33m/Soberian CC BY-SA 4.0. Attribution packaged in VPK.
 - Existing 240 ms fades and original CC0 PNG button prompts in cloud UI remain.
 - Still to verify: real Vita frames and performance, full settings sidebar and home recent-session strip, Remote Play transitions across all screens, exact artwork match. No claim of 95% until a device comparison.
+
+## Branding and original palette correction
+Default colors restored to original gold/charcoal. Blue remains an optional custom color. The package now replaces LiveArea bg/startup, icon0, internal splash and wordmark; validates byte identity in the VPK; internal cloud and RP headers use new icon assets. Source in repository is a 128 px derivative of the supplied image, not the full-resolution original. Hardware screenshot validation still required. The original design's precise home information strip, history, full settings sidebar and exact placement remain unfinished; do not describe this as a completed redesign.

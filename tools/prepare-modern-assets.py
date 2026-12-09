@@ -2,13 +2,39 @@
 """Prepare the user-supplied app icon and licensed console photographs for the VPK."""
 from pathlib import Path
 from PIL import Image
-import io, sys, time, urllib.request
+import io, sys, time, urllib.request, struct, shutil, math
 root=Path(__file__).resolve().parents[1]
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 logo=root/"vita-client/assets/branding/modern-icon-source.jpg"
 with Image.open(logo) as im:
     assert im.size==(128,128)
-    im.convert("RGB").quantize(colors=256,method=Image.Quantize.MEDIANCUT).save(out/"icon0.png",optimize=True)
+    source=im.convert("RGB")
+    source.quantize(colors=256,method=Image.Quantize.MEDIANCUT).save(out/"icon0.png",optimize=True)
+shutil.copyfile(logo,out/"modern-icon.jpg")
+def branding_canvas(size, art_size):
+    w,h=size
+    canvas=Image.new("RGB",size)
+    pixels=canvas.load()
+    for y in range(h):
+        for x in range(w):
+            k=math.exp(-(((x-w/2)/(w*.48))**2+((y-h/2)/(h*.6))**2)*2)
+            pixels[x,y]=(int(8+11*k),int(12+22*k),int(19+35*k))
+    art=source.resize((art_size,art_size),Image.Resampling.LANCZOS)
+    mask=Image.new("L",art.size)
+    m=mask.load()
+    for y in range(art_size):
+        for x in range(art_size):
+            m[x,y]=int(255*min(1,min(x,y,art_size-1-x,art_size-1-y)/max(1,art_size*.12)))
+    canvas.paste(art,((w-art_size)//2,(h-art_size)//2),mask)
+    return canvas
+for name,size,art_size in (("bg.png",(840,500),256),("startup.png",(280,158),152)):
+    branding_canvas(size,art_size).quantize(colors=256).save(out/name,optimize=True)
+splash=branding_canvas((960,544),280).convert("RGBA")
+(out/"splash.pvi").write_bytes(b"PVIMAGE1"+struct.pack("<II",960,544)+splash.tobytes())
+word=source.crop((22,81,106,98)).resize((194,40),Image.Resampling.LANCZOS).convert("RGBA")
+canvas=Image.new("RGBA",(224,40))
+canvas.paste(word,(15,0))
+(out/"wordmark.pvi").write_bytes(b"PVIMAGE1"+struct.pack("<II",224,40)+canvas.tobytes())
 photos={
  "ps3":"https://upload.wikimedia.org/wikipedia/commons/4/40/PS3-slim-console.png",
  "ps4":"https://upload.wikimedia.org/wikipedia/commons/8/8c/PS4-Console-wDS4.png",
