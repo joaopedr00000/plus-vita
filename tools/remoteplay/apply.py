@@ -250,4 +250,123 @@ edit("vita/src/ui.c",'''      render_debug_menu();
       }
       render_debug_menu();
       /* A freeze belongs''')
+# Modern photo gallery, real host identity/status and original pairing/connection callbacks.
+edit("vita/src/ui/ui_home.c",'static UIScreenType update_list(const UiInput *in) {', '''static int pv_gallery_first(void) {
+  const int lead=ui_console_rows_lead(s_filter_row);
+  const int index=s_list.focus>=lead?s_list.focus-lead:0;
+  return lead+(index/3)*3;
+}
+static UiRect pv_gallery_rect(int row) {
+  if(row==UI_CONSOLE_ROW_PAIR)return (UiRect){20,146,300,42};
+  if(s_filter_row&&row==UI_CONSOLE_ROW_FILTER)return (UiRect){332,146,608,42};
+  int slot=row-pv_gallery_first();
+  if(slot<0||slot>=3)return (UiRect){0,0,0,0};
+  return (UiRect){20+slot*312,202,296,278};
+}
+static UIScreenType update_list(const UiInput *in) {
+  if(s_bar.focus==HOME_CAT_CONSOLES){
+    int row=s_list.focus;
+    if((in->repeat&(UI_BTN_LEFT|UI_BTN_UP))&&row>0)row--;
+    else if((in->repeat&(UI_BTN_RIGHT|UI_BTN_DOWN))&&row+1<s_list.count)row++;
+    bool activate=(in->pressed&UI_BTN_CONFIRM)!=0;
+    if(ui_touch_tap(in)){
+      for(int i=0;i<s_list.count;i++){
+        UiRect hit=pv_gallery_rect(i);
+        if(hit.w&&ui_rect_contains(hit,in->touch.x,in->touch.y)){
+          activate=i==s_list.focus||in->touch.y>=432||i<ui_console_rows_lead(s_filter_row);
+          row=i;break;
+        }
+      }
+    }
+    if(row!=s_list.focus)ui_xmb_list_set_focus(&s_list,row);
+    if(focused_console_index()>=0)ui_cards_set_selected_index(focused_console_index());
+    if(activate){
+      if(pair_row_focused())open_pair_popup();
+      else if(filter_row_focused())ui_cards_edit_filter();
+      else if(focused_card())return connect_console(focused_card()->host,false);
+    }
+    return UI_SCREEN_TYPE_MAIN;
+  }''')
+# L/R still switches categories; left/right in the console gallery select a card.
+edit("vita/src/ui/ui_home.c",'''  if (ui_category_bar_input(&s_bar, in) == UI_EVENT_MOVED) {''','''  UiInput category_input=*in;
+  if(s_bar.focus==HOME_CAT_CONSOLES)
+    category_input.repeat&=~(UI_BTN_LEFT|UI_BTN_RIGHT);
+  if (ui_category_bar_input(&s_bar, &category_input) == UI_EVENT_MOVED) {''')
+# The new gallery uses its own hit rectangles for long-press options.
+edit("vita/src/ui/ui_home.c",'''  for (int i = s_list.focus; i < s_list.count; i++) {
+    if (!ui_rect_contains(s_list.hit[i], in->touch.x, in->touch.y))
+      continue;''','''  for (int i = 0; i < s_list.count; i++) {
+    UiRect hit=pv_gallery_rect(i);
+    if (!hit.w || !ui_rect_contains(hit, in->touch.x, in->touch.y))
+      continue;''')
+edit("vita/src/ui/ui_home.c",'''static void draw_empty_state(void) {
+  if (ui_cards_get_count() > 0)
+    return;
+  const bool no_match = ui_cards_is_filter_active() && ui_cards_get_total_count() > 0;
+  const int rows_below_focus = ui_console_rows_lead(s_filter_row) - s_list.focus;
+  const int y = UI_LIST_FOCUS_Y + UI_LIST_FOCUS_GAP + rows_below_focus * UI_LIST_ROW_H;
+  ui_text_draw_face_centered_v(UI_FACE_T20, UI_LIST_TEXT_X, y, UI_LIST_ROW_H, UI_TEXT_2,
+                               no_match ? EMPTY_NO_MATCH : EMPTY_NO_PAIRED);
+}''','''static vita2d_texture *pv_console_photo[3];
+static bool pv_photos_loaded=false;
+static void pv_photo(int model,int x,int y) {
+  if(!pv_photos_loaded){
+    pv_photos_loaded=true;
+    pv_console_photo[0]=ui_load_png_linear("app0:/branding/remoteplay/assets/modern/ps3.png");
+    pv_console_photo[1]=ui_load_png_linear("app0:/branding/remoteplay/assets/modern/ps4.png");
+    pv_console_photo[2]=ui_load_png_linear("app0:/branding/remoteplay/assets/modern/ps5.png");
+  }
+  vita2d_texture *tex=pv_console_photo[model];
+  if(tex)vita2d_draw_texture_tint_scale(tex,(float)x,(float)y,1.0f,1.0f,ui_layer_color(UI_TEXT));
+}
+static void pv_gallery_panel(UiRect r,bool focused) {
+  ui_draw_rounded_rect(r.x,r.y,r.w,r.h,12,focused?UI_ACCENT:UI_PANEL_EDGE);
+  ui_draw_rounded_rect(r.x+2,r.y+2,r.w-4,r.h-4,10,focused?RGBA8(18,49,96,255):RGBA8(12,28,54,255));
+}
+static void pv_gallery_name(const char *name,int x,int y,int width) {
+  char buf[96];snprintf(buf,sizeof(buf),"%s",name?name:"");
+  while(buf[0]&&ui_text_face_width(UI_FACE_T20,buf)>width){
+    size_t n=strlen(buf);do{--n;}while(n&&((unsigned char)buf[n]&0xc0)==0x80);buf[n]=0;
+  }
+  ui_text_draw_face_centered_v(UI_FACE_T20,x,y,30,UI_TEXT,buf);
+}
+static void pv_draw_gallery(void) {
+  const int lead=ui_console_rows_lead(s_filter_row);
+  for(int i=0;i<lead&&i<s_list.count;i++){
+    UiRect r=pv_gallery_rect(i);pv_gallery_panel(r,i==s_list.focus);
+    ui_text_draw_face_centered_v(UI_FACE_T20,r.x+16,r.y,r.h,UI_TEXT,s_items[i].name);
+  }
+  if(ui_cards_get_count()==0){
+    const char *const models[]={"PS3","PS4","PS5"};
+    for(int i=0;i<3;i++){
+      UiRect r={20+i*312,202,296,278};pv_gallery_panel(r,false);
+      pv_photo(i,r.x+24,r.y+4);
+      ui_text_draw_face_centered_v(UI_FACE_T28,r.x+16,r.y+194,36,UI_TEXT,models[i]);
+      ui_text_draw_face_centered_v(UI_FACE_T16,r.x+16,r.y+234,28,UI_TEXT_3,i==0?"Not supported by this engine":"Pair a console");
+    }
+    ui_text_draw_face_centered_v(UI_FACE_T16,350,146,42,UI_TEXT_3,
+        ui_cards_is_filter_active()?EMPTY_NO_MATCH:EMPTY_NO_PAIRED);
+    return;
+  }
+  for(int i=pv_gallery_first();i<s_list.count&&i<pv_gallery_first()+3;i++){
+    UiRect r=pv_gallery_rect(i);const ConsoleCardInfo *card=ui_cards_get_card(i-lead);
+    if(!card)continue;
+    const bool selected=i==s_list.focus;
+    pv_gallery_panel(r,selected);
+    pv_photo(card->host&&chiaki_target_is_ps5(card->host->target)?2:1,r.x+24,r.y+4);
+    pv_gallery_name(s_items[i].name,r.x+16,r.y+194,r.w-32);
+    ui_draw_circle(r.x+22,r.y+232,4,s_items[i].status_color);
+    ui_text_draw_face_centered_v(UI_FACE_T16,r.x+34,r.y+218,28,s_items[i].status_color,s_items[i].status?s_items[i].status:"");
+    ui_draw_rounded_rect(r.x+14,r.y+248,r.w-28,26,6,selected?UI_ACCENT:RGBA8(36,62,99,255));
+    ui_text_draw_face_centered_v(UI_FACE_T16,r.x+32,r.y+248,26,UI_TEXT,"Connect");
+  }
+}''')
+edit("vita/src/ui/ui_home.c",'''  ui_xmb_list_draw(&s_list);
+  ui_home_detail_draw((UiHomeDetailSource)s_bar.focus, &s_list, consoles && s_filter_row);
+  if (consoles)
+    draw_empty_state();''','''  if(consoles)pv_draw_gallery();
+  else{
+    ui_xmb_list_draw(&s_list);
+    ui_home_detail_draw((UiHomeDetailSource)s_bar.focus,&s_list,false);
+  }''')
 print("Pinned local Remote Play patch applied")

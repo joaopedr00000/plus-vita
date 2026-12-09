@@ -22,6 +22,7 @@ jobs:
           /tmp/account-link-test
           node tools/generate_tabler_icons.mjs --check
           /usr/bin/python3 tools/generate_material_icons.py
+          /usr/bin/python3 tools/prepare-modern-assets.py modern-assets
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_rp_waves.c -lm -o /tmp/wave-test
           /tmp/wave-test
           cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/tests/test_orbis_background.c -lm -o /tmp/orbis-test
@@ -30,6 +31,11 @@ jobs:
         with:
           name: material-icon-masks
           path: vita-client/src/app/material_masks.h
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modern-photo-assets
+          path: modern-assets/
           if-no-files-found: error
   cloud:
     needs: mode-tests
@@ -112,9 +118,14 @@ jobs:
         with:
           name: remote-component
           path: rp
+      - uses: actions/download-artifact@v4
+        with:
+          name: modern-photo-assets
+          path: modern-assets
       - run: |
           mkdir -p dist
-          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b13-modern-ui-preview.vpk
+          python3 tools/remoteplay/bundle.py cloud/plus_vita_smoke.vpk rp/remote-component.vpk dist/VitaPlus-v0.0.7-b13-modern-ui-preview2.vpk modern-assets
+          cp modern-assets/CONSOLE-PHOTOS-NOTICE.txt dist/
           cp rp/*.txt rp/*.patch dist/
           cp docs/REMOTEPLAY_BETA.md dist/
           printf "%s\n" "B13 launch test: manually install VPK over B12; no public release. Root SELF and path fallback. Back up data first." > dist/B13-TEST.txt
@@ -122,18 +133,18 @@ jobs:
           cp third_party/tabler-icons/LICENSE dist/TABLER-ICONS-LICENSE.txt
           cp third_party/material-icons/LICENSE dist/MATERIAL-ICONS-LICENSE.txt
           cp third_party/material-icons/README.md dist/MATERIAL-ICONS-NOTICE.md
-          (cd dist && sha256sum VitaPlus-v0.0.7-b13-modern-ui-preview.vpk > SHA256SUMS.txt)
+          (cd dist && sha256sum VitaPlus-v0.0.7-b13-modern-ui-preview2.vpk > SHA256SUMS.txt)
       - name: Verify B13 updater can extract root SELF
         run: |
           sudo apt-get update && sudo apt-get install -y zlib1g-dev
           cc -std=c11 -O2 -Wall -Wextra -Werror vita-client/src/platform/update_package.c vita-client/tests/test_update_package.c -lz -o /tmp/b13-unpack
-          /tmp/b13-unpack "$PWD/dist/VitaPlus-v0.0.7-b13-modern-ui-preview.vpk" /tmp/UpdateStage-12345 ok
+          /tmp/b13-unpack "$PWD/dist/VitaPlus-v0.0.7-b13-modern-ui-preview2.vpk" /tmp/UpdateStage-12345 ok
           cc -std=c11 -Wall -Wextra -Werror vita-client/tests/test_update_policy.c -o /tmp/update-policy
           /tmp/update-policy
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-v0.0.7-b13-modern-ui-preview
+          name: VitaPlus-v0.0.7-b13-modern-ui-preview2
           path: dist/
           if-no-files-found: error
 

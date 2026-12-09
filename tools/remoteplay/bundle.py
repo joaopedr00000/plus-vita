@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 import pathlib, struct, sys, zipfile
+modern=pathlib.Path(sys.argv[4]) if len(sys.argv)>4 else None
+if modern:
+    for n in ("icon0.png","ps3.png","ps4.png","ps5.png"):
+        assert (modern/n).read_bytes()[:8]==b"\x89PNG\r\n\x1a\n"
 def entries(z):
     names=[n for n in z.namelist() if not n.endswith("/")]
     assert len(names)==len(set(names))
@@ -29,7 +33,13 @@ with zipfile.ZipFile(sys.argv[1]) as cloud,zipfile.ZipFile(sys.argv[2]) as rp:
     assert rp.read("eboot.bin")[:4] == b"SCE\0", "Remote Play is not a SELF"
     assert not any(n.startswith("branding/remoteplay/") or n=="remoteplay.self" for n in c)
     with zipfile.ZipFile(sys.argv[3],"w",zipfile.ZIP_DEFLATED) as out:
-        for n in sorted(c):out.writestr(n,cloud.read(n))
+        for n in sorted(c):
+            if modern and n=="sce_sys/icon0.png":out.writestr(n,(modern/"icon0.png").read_bytes())
+            else:out.writestr(n,cloud.read(n))
+        if modern:
+            for n in ("ps3.png","ps4.png","ps5.png"):
+                out.writestr("branding/remoteplay/assets/modern/"+n,(modern/n).read_bytes())
+            out.writestr("licenses/CONSOLE-PHOTOS-NOTICE.txt",(modern/"CONSOLE-PHOTOS-NOTICE.txt").read_bytes())
         out.writestr("remoteplay.self",rp.read("eboot.bin"))
         for n in sorted(r):
             if n.startswith("assets/"):out.writestr("branding/remoteplay/"+n,rp.read(n))

@@ -1,15 +1,9 @@
-# VitaPlus Modern — native redesign preview
-Base: B13 UI experiment 22431a613fb7b3422d71c6a3f07276a0a47c4c56.
-
-Implemented in this branch: four-card native home, midnight navy palette and existing custom colors, actual CC0 Kenney controller button PNGs embedded and decoded once, 240 ms menu fades (outgoing snapshot and incoming fade for idle transitions, fade-in fallback for busy transitions), home settings and library routes. Existing QR login, account vault, cloud streaming, and remote handoff untouched. No public release.
-
-Remaining visual work: user-supplied logo in all branding assets; full cloud catalogue grid, actual artwork; Remote Play component console cards with actual photos, consistent button PNGs and fades; settings color swatches and exact spacing; comparison against approved mockup on hardware. No claim of 95% fidelity yet.
-
-## Console photo candidates (not yet integrated)
-- PS3 Slim: Evan-Amos, public domain, https://commons.wikimedia.org/wiki/File:PS3-slim-console.png
-- PS4: Evan-Amos, public domain, https://commons.wikimedia.org/wiki/File:PS4-Console-wDS4.png
-- PS5: Osh33m, background removal by Soberian, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:PlayStation_5_and_DualSense_with_transparent_background.png
-- Button assets: Kenney Input Prompts, CC0-1.0, https://kenney.nl/assets/input-prompts.
-
-## Validation
-Build workflow produces an experimental artifact only. Inspect the run, check original QR login, actual catalogue/remote sessions, settings persistence, touch/pad focus, animation performance and RAM on Vita before any release.
+# VitaPlus Modern — native redesign preview 2
+Based on B13, without modifying QR authentication, the account vault, network transport, decoder, or public release.
+- Cloud: actual catalogue data, sidebar filters, selected-game hero and five horizontal artwork cards. Swipe horizontally or navigate with the pad. Cover cache and eligibility unchanged.
+- Settings: six functional accent swatches and original hex color editor. Remote engine shares the new navy color palette.
+- Remote Play: three-column gallery for real paired hosts, real state from discovery, genuine PNG console photographs. When there are no paired consoles, PS3/PS4/PS5 photographs are informational; the PS3 card is explicitly unsupported by the pinned PS4/PS5 engine. Pairing and connection callbacks unchanged.
+- Icon: supplied artwork resized to 128x128, converted to indexed PNG during CI. No regenerated logo.
+- Assets: console photos prepared in CI, not fetched on the Vita. PS3/PS4 Evan-Amos public domain; PS5 Osh33m/Soberian CC BY-SA 4.0. Attribution packaged in VPK.
+- Existing 240 ms fades and original CC0 PNG button prompts in cloud UI remain.
+- Still to verify: real Vita frames and performance, full settings sidebar and home recent-session strip, Remote Play transitions across all screens, exact artwork match. No claim of 95% until a device comparison.
