@@ -3,6 +3,7 @@
 
 #include "auth_probe.h"
 #include "region_policy.h"
+#include "cloud_recovery.h"
 #include "../app/utf8.h"
 #include "cover_policy.h"
 #ifdef __vita__
@@ -299,7 +300,7 @@ static const char *ps5_field(struct json_object *row,const char *key){
     const char *s=json_object_get_string(v);
     return s&&(size_t)json_object_get_string_len(v)==strlen(s)?s:NULL;
 }
-static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAuthProbeResult *result,unsigned mode)
+static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAuthProbeResult *result,unsigned mode,bool recover_legacy)
 {
 	const char *cache=PV_PS5_CATALOG;
 	char locale[24];
@@ -309,7 +310,7 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
 	if(!pv_region_account_locale_valid(result->country,result->language))return false;
 	snprintf(locale,sizeof(locale),"%.2s-%s",result->language,result->country);
 	bool complete=false;
-    unsigned candidates=0,accepted=0,invalid=0,visible=0,browse_only=0,rows=0;
+    unsigned candidates=0,accepted=0,invalid=0,visible=0,browse_only=0,rows=0,legacy_accepted=0;
 	ChiakiCloudCatalogConfig config={.npsso=credential->value,.locale=locale,.cache_dir=cache,.force_refresh=true};
 	ChiakiCloudCatalogResult catalog={0};
 	ChiakiLog log;
@@ -351,6 +352,27 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
                 }
                 service=ps5_field(row,"streamServiceType");platform=ps5_field(row,"platform");
                 category=ps5_field(row,"category");stream=ps5_field(row,"streamIdentifier");
+                if(recover_legacy && pv_recovery_psnow_row(service,platform,category,stream,
+                        catalog_owned(row),pv_recovery_json_true(row,"streamingSupported"),
+                        pv_recovery_json_true(row,"plusCatalog"))) {
+                    bool duplicate=false;
+                    for(unsigned n=0;n<result->native_titles_count;n++){
+                        PlusVitaCatalogEntry *e=&result->native_titles[n];
+                        if(!strcasecmp(e->platform,platform)&&!strcmp(e->id,stream)){
+                            if(catalog_owned(row))e->in_library=true;
+                            duplicate=true;break;
+                        }
+                    }
+                    if(!duplicate){
+                        if(!append_catalog_entry(result,row)){complete=false;break;}
+                        PlusVitaCatalogEntry *e=&result->native_titles[result->native_titles_count-1];
+                        snprintf(e->id,sizeof(e->id),"%s",stream);
+                        snprintf(e->platform,sizeof(e->platform),"%s",pv_cloud_enum_equal(platform,"ps3")?"PS3":"PS4");
+                        e->launch_id_valid=true;
+                        legacy_accepted++;
+                    }
+                    continue;
+                }
                 if(!pv_ps5_catalog_visible(service,platform,category))continue;
                 visible++;
                 bool candidate=pv_ps5_catalog_candidate(service,platform,category);
@@ -393,6 +415,8 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
     PV_PS5_DIAG("catalog.ps5_candidates",candidates);
     PV_PS5_DIAG("catalog.ps5_accepted",accepted);
     PV_PS5_DIAG("catalog.ps5_invalid_id",invalid);
+    PV_PS5_DIAG("catalog.psnow_recovered",legacy_accepted);
+    if(recover_legacy && !result->native_titles_count)complete=false;
     PV_PS5_DIAG("catalog.ps5_result",complete?1:0);
 	if(root)json_object_put(root);
 	chiaki_cloudcatalog_result_fini(&catalog);
@@ -402,8 +426,9 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
 #endif
 
 static bool fetch_native_catalog(const char *base_url, const char *jsession,
-	PlusVitaAuthProbeResult *result)
+	PlusVitaAuthProbeResult *result,long *failure_http)
 {
+	*failure_http=0;
 	char url[1200];
 	snprintf(url, sizeof(url), "%s?size=100", base_url);
 	char *cookie = NULL;
@@ -418,8 +443,10 @@ static bool fetch_native_catalog(const char *base_url, const char *jsession,
 		.url = url, .headers = root_headers, .header_count = 5, .timeout_ms = 30000,
 	};
 	CCHttpResponse root_response = { 0 };
-	bool ok = cc_http_perform(NULL, &root_request, &root_response) == CHIAKI_ERR_SUCCESS
-		&& root_response.status_code == 200;
+	bool root_transport=cc_http_perform(NULL, &root_request, &root_response)==CHIAKI_ERR_SUCCESS;
+    PV_PS5_DIAG("catalog.legacy_http",root_response.status_code);
+    if(root_transport)*failure_http=root_response.status_code;
+    bool ok=root_transport&&root_response.status_code==200;
 	secure_clear(cookie, strlen(cookie));
 	free(cookie);
 	struct json_object *root = ok && root_response.data
@@ -465,8 +492,10 @@ static bool fetch_native_catalog(const char *base_url, const char *jsession,
 			.url = url, .headers = headers, .header_count = 3, .timeout_ms = 30000,
 		};
 		CCHttpResponse response = { 0 };
-		ok = cc_http_perform(NULL, &request, &response) == CHIAKI_ERR_SUCCESS
-			&& response.status_code == 200;
+		bool page_transport=cc_http_perform(NULL,&request,&response)==CHIAKI_ERR_SUCCESS;
+        PV_PS5_DIAG("catalog.legacy_http",response.status_code);
+        *failure_http=page_transport?response.status_code:0;
+        ok=page_transport&&response.status_code==200;
 		struct json_object *page = ok && response.data
 			? json_tokener_parse(response.data) : NULL;
 		links = NULL;
@@ -747,9 +776,10 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 	secure_clear(session_cookie, strlen(session_cookie));
 	free(session_cookie);
 	wipe_response(&store_response);
+	long catalog_http=0;
 	if(result->store_resolved){
 		PV_AUTH_PHASE(4);
-		result->native_catalog_complete = fetch_native_catalog(store_base_url,jsession,result);
+		result->native_catalog_complete=fetch_native_catalog(store_base_url,jsession,result,&catalog_http);
 	}
 	secure_clear(store_base_url, sizeof(store_base_url));
 	if(result->native_catalog_complete) {
@@ -757,18 +787,24 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 		fetch_owned_entitlements(credential, result);
 #if PLUS_VITA_PS5_EXPERIMENTAL
 		PV_AUTH_PHASE(6);
-		(void)append_ps5_catalog(credential,result,mode);
+		(void)append_ps5_catalog(credential,result,mode,false);
 #endif
 	}
 #if PLUS_VITA_PS5_EXPERIMENTAL
-	/* The native legacy store may be unavailable, even for a valid account.
-	 * Use Pylux unified discovery only after an explicit 404. Preserve the
-	 * real account country and let Sony authorize every subsequent allocation. */
-	else if(pv_region_fallback(mode,result->authorized,result->session_created,result->store_transport_ok,result->store_http_status)){
+	/* Recovery beta: only after an explicit unavailable legacy route.
+	 * Never retry an authorization denial, change region or fabricate a grant. */
+	else if(pv_recovery_route(result->authorized,result->session_created,
+            result->store_transport_ok,result->store_resolved,
+            result->store_http_status,catalog_http)){
+        free(result->native_titles);
+        result->native_titles=NULL;
+        result->native_titles_count=0;
+        result->native_title_count=0;
+        PV_PS5_DIAG("catalog.psnow_recovery",1);
 		snprintf(result->store_country,sizeof(result->store_country),"%s",result->country);
 		snprintf(result->store_language,sizeof(result->store_language),"%s",result->language);
 		PV_AUTH_PHASE(6);
-		result->regional_catalog_complete=append_ps5_catalog(credential,result,mode);
+		result->regional_catalog_complete=append_ps5_catalog(credential,result,mode,true);
 	}
 #endif
 
