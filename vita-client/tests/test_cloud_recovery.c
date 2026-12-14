@@ -12,6 +12,14 @@ int main(void){
     assert(!pv_recovery_route(true,true,true,true,200,403));
     assert(!pv_recovery_route(true,true,true,true,200,0));
     assert(!pv_recovery_route(true,true,true,true,200,503));
+    assert(pv_recovery_empty(true,true,true,true,true,0));
+    assert(!pv_recovery_empty(false,true,true,true,true,0));
+    assert(!pv_recovery_empty(true,true,true,true,false,0));
+    assert(!pv_recovery_empty(true,true,false,true,true,0));
+    assert(!pv_recovery_empty(true,true,true,true,true,1));
+    assert(!pv_recovery_success(true,0));
+    assert(!pv_recovery_success(false,5));
+    assert(pv_recovery_success(true,5));
     assert(pv_recovery_psnow_row("psnow","ps4","streamable","UP0000-CUSA00000_00-TEST",false,true,false));
     assert(pv_recovery_psnow_row("psnow","ps3","owned","TEST-PS3-00001",true,false,false));
     assert(!pv_recovery_psnow_row("psnow","ps4","purchaseable","TEST-PS4-00001",true,true,true));

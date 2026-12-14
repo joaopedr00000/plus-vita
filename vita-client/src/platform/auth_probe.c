@@ -373,7 +373,8 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
                     }
                     continue;
                 }
-                if(!pv_ps5_catalog_visible(service,platform,category))continue;
+                if(recover_legacy)continue; /* PS5 rows cannot satisfy PSNOW recovery. */
+                 if(!pv_ps5_catalog_visible(service,platform,category))continue;
                 visible++;
                 bool candidate=pv_ps5_catalog_candidate(service,platform,category);
                 bool launchable=pv_ps5_catalog_launchable(service,platform,category,stream);
@@ -416,7 +417,7 @@ static bool append_ps5_catalog(const PlusVitaCredential *credential, PlusVitaAut
     PV_PS5_DIAG("catalog.ps5_accepted",accepted);
     PV_PS5_DIAG("catalog.ps5_invalid_id",invalid);
     PV_PS5_DIAG("catalog.psnow_recovered",legacy_accepted);
-    if(recover_legacy && !result->native_titles_count)complete=false;
+    if(recover_legacy)complete=pv_recovery_success(complete,legacy_accepted);
     PV_PS5_DIAG("catalog.ps5_result",complete?1:0);
 	if(root)json_object_put(root);
 	chiaki_cloudcatalog_result_fini(&catalog);
@@ -453,11 +454,13 @@ static bool fetch_native_catalog(const char *base_url, const char *jsession,
 		? json_tokener_parse(root_response.data) : NULL;
 	char category_urls[16][1024] = { { 0 } };
 	unsigned int count = 0;
+	bool valid_empty_root=false;
 	struct json_object *links = NULL;
 	if(root && json_object_object_get_ex(root, "links", &links)
 		&& json_object_get_type(links) == json_type_array)
 	{
 		size_t length = json_object_array_length(links);
+		valid_empty_root=length==0;
 		for(size_t i = 0; i < length && count < 16; i++)
 		{
 			struct json_object *link = json_object_array_get_idx(links, i);
@@ -475,7 +478,7 @@ static bool fetch_native_catalog(const char *base_url, const char *jsession,
 	if(!ok || count == 0)
 	{
 		secure_clear(category_urls, sizeof(category_urls));
-		return false;
+		return ok&&valid_empty_root;
 	}
 
 	result->native_category_count = count;
@@ -687,6 +690,7 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 	}
 	result->transport_ok=result->transport_error==CHIAKI_ERR_SUCCESS;
 	result->http_status = response.status_code;
+	PV_PS5_DIAG("auth.oauth_http",result->http_status);
 	char code[1024] = { 0 };
 	result->authorized = result->transport_ok && response.status_code == 302
 		&& extract_parameter(response.redirect_url, "code", code, sizeof(code));
@@ -730,11 +734,13 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 	result->transport_error=auth_http(&session_request,&session_response,&result->curl_error);
 	result->session_transport_ok=result->transport_error==CHIAKI_ERR_SUCCESS;
 	result->session_http_status = session_response.status_code;
+	PV_PS5_DIAG("auth.session_http",result->session_http_status);
 	result->session_created = result->session_transport_ok
 		&& session_response.status_code == 200
 		&& parse_session_region(&session_response, result->country,
 			sizeof(result->country), result->language, sizeof(result->language), result->online_id)
 		&& extract_jsessionid(session_response.headers, jsession, sizeof(jsession));
+	PV_PS5_DIAG("auth.session_created",result->session_created?1:0);
 	wipe_response(&session_response);
 	secure_clear(body, sizeof(body));
 	if(!result->session_created)
@@ -768,6 +774,7 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 	}
 	result->store_transport_ok=result->transport_error==CHIAKI_ERR_SUCCESS;
 	result->store_http_status = store_response.status_code;
+	PV_PS5_DIAG("auth.store_http",result->store_http_status);
 	result->store_resolved = result->store_transport_ok
 		&& store_response.status_code == 200
 		&& parse_store_route(&store_response, result->store_country,
@@ -782,7 +789,14 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 		result->native_catalog_complete=fetch_native_catalog(store_base_url,jsession,result,&catalog_http);
 	}
 	secure_clear(store_base_url, sizeof(store_base_url));
-	if(result->native_catalog_complete) {
+	PV_PS5_DIAG("catalog.psnow_legacy_count",result->native_titles_count);
+#if PLUS_VITA_PS5_EXPERIMENTAL
+	bool empty_legacy=pv_recovery_empty(result->authorized,result->session_created,result->store_transport_ok,
+		result->store_resolved,result->native_catalog_complete,result->native_titles_count);
+#else
+	bool empty_legacy=false;
+#endif
+	if(result->native_catalog_complete&&!empty_legacy) {
 		PV_AUTH_PHASE(5);
 		fetch_owned_entitlements(credential, result);
 #if PLUS_VITA_PS5_EXPERIMENTAL
@@ -793,18 +807,28 @@ void plus_vita_auth_probe_region(const PlusVitaCredential *credential,
 #if PLUS_VITA_PS5_EXPERIMENTAL
 	/* Recovery beta: only after an explicit unavailable legacy route.
 	 * Never retry an authorization denial, change region or fabricate a grant. */
-	else if(pv_recovery_route(result->authorized,result->session_created,
+	else if(empty_legacy||pv_recovery_route(result->authorized,result->session_created,
             result->store_transport_ok,result->store_resolved,
             result->store_http_status,catalog_http)){
         free(result->native_titles);
         result->native_titles=NULL;
         result->native_titles_count=0;
         result->native_title_count=0;
-        PV_PS5_DIAG("catalog.psnow_recovery",1);
+        result->native_catalog_complete=false;
+        PV_PS5_DIAG("catalog.psnow_recovery",empty_legacy?2:1);
 		snprintf(result->store_country,sizeof(result->store_country),"%s",result->country);
 		snprintf(result->store_language,sizeof(result->store_language),"%s",result->language);
 		PV_AUTH_PHASE(6);
 		result->regional_catalog_complete=append_ps5_catalog(credential,result,mode,true);
+        if(result->regional_catalog_complete){
+            result->native_title_count=result->native_titles_count;
+            PV_AUTH_PHASE(5);
+            fetch_owned_entitlements(credential,result);
+        }else{
+            free(result->native_titles);
+            result->native_titles=NULL;
+            result->native_titles_count=result->native_title_count=0;
+        }
 	}
 #endif
 

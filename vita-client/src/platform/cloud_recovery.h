@@ -9,6 +9,13 @@ static inline bool pv_recovery_route(bool authorized,bool session,bool transport
     return authorized&&session&&transport&&
         (store_resolved?pv_recovery_unavailable(catalog_status):pv_recovery_unavailable(store_status));
 }
+/* Only a successfully parsed empty catalogue, never an auth failure. */
+static inline bool pv_recovery_empty(bool authorized,bool session,bool transport,bool resolved,bool complete,unsigned count){
+    return authorized&&session&&transport&&resolved&&complete&&count==0;
+}
+static inline bool pv_recovery_success(bool complete,unsigned psnow_count){
+    return complete&&psnow_count>0;
+}
 static inline bool pv_recovery_json_true(struct json_object *row,const char *key)
 {
     struct json_object *v=NULL;

@@ -1,4 +1,4 @@
-name: VitaPlus Cloud Recovery Beta 1
+name: VitaPlus Cloud Recovery Beta 2
 on:
   push:
     branches: ['experimental/cloud-recovery-beta']
@@ -9,7 +9,7 @@ on:
       - 'tools/patch-ffmpeg-vita-hevc.py'
       - 'tools/generate-hevc-test.py'
       - '.github/workflows/vitaplus-ps5-b11.yml'
-      - 'release/v0.0.7-cloud-recovery-beta.1.md'
+      - 'release/v0.0.7-cloud-recovery-beta.2.md'
   workflow_dispatch:
 concurrency:
   group: vitaplus-recovery-${{ github.ref }}
@@ -116,8 +116,8 @@ jobs:
         run: |
           cmake --build build/b9 --parallel 2
           mkdir -p dist
-          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-cloud-recovery-beta.1-$VARIANT.vpk"
-          cp release/v0.0.7-cloud-recovery-beta.1.md dist/
+          cp build/b9/plus_vita_smoke.vpk "dist/VitaPlus-v0.0.7-cloud-recovery-beta.2-$VARIANT.vpk"
+          cp release/v0.0.7-cloud-recovery-beta.2.md dist/
           cp tools/build-vita-hevc.sh tools/patch-ffmpeg-vita-hevc.py dist/
           git -C build/ffmpeg/ffmpeg-source diff > dist/ffmpeg-vita.patch
           git -C build/ffmpeg/ffmpeg-source archive --format=tar.gz --prefix=ffmpeg/ HEAD > dist/ffmpeg-source.tar.gz
@@ -126,7 +126,7 @@ jobs:
           (cd dist && sha256sum *.vpk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: VitaPlus-Recovery-Beta1-${{ matrix.variant }}-experimental
+          name: VitaPlus-Recovery-Beta2-${{ matrix.variant }}-experimental
           path: dist/
           if-no-files-found: error
 
@@ -139,7 +139,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: VitaPlus-Recovery-Beta1-HEVC-experimental
+          name: VitaPlus-Recovery-Beta2-HEVC-experimental
           path: dist
       - name: Verify and publish experimental beta
         env:
@@ -147,8 +147,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           (cd dist && sha256sum -c SHA256SUMS.txt)
-          if gh release view v0.0.7-cloud-recovery-beta.1 >/dev/null 2>&1; then
+          python3 -c 'import zipfile,glob; p=glob.glob("dist/*.vpk"); assert len(p)==1; z=zipfile.ZipFile(p[0]); assert z.testzip() is None; assert "eboot.bin" in z.namelist() and "sce_sys/param.sfo" in z.namelist()'
+          if gh release view v0.0.7-cloud-recovery-beta.2 >/dev/null 2>&1; then
             echo "Existing beta release left unchanged"
             exit 0
           fi
-          gh release create v0.0.7-cloud-recovery-beta.1 dist/* --target "${GITHUB_SHA}" --prerelease --latest=false --title "VitaPlus 0.0.7 — Cloud Recovery Beta 1" --notes-file dist/v0.0.7-cloud-recovery-beta.1.md
+          gh release create v0.0.7-cloud-recovery-beta.2 dist/* --target "${GITHUB_SHA}" --prerelease --latest=false --title "VitaPlus 0.0.7 — Cloud Recovery Beta 2" --notes-file dist/v0.0.7-cloud-recovery-beta.2.md
