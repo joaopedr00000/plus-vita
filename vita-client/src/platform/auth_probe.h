@@ -22,6 +22,8 @@ typedef struct plus_vita_catalog_entry_t
 	char cover_url[512];
 	PlusVitaArtworkMetadata cover_metadata;
 	char ps5_stream_id[128]; /* Exact entitlement identifier returned by unified catalogue. */
+	char psnow_owned_entitlement[128]; /* Provider-reported active entitlement; never persisted or logged. */
+	bool psnow_entitlement_conflict; /* Conflicting provider rows disable the owned shortcut. */
 } PlusVitaCatalogEntry;
 
 typedef struct plus_vita_auth_probe_result_t

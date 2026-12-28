@@ -30,7 +30,12 @@ pv_catalog_replace(PV_CATALOG_UNIFIED_TEXT [==[finish_ok(out, cached)]==] [==[fi
 pv_catalog_replace(PV_CATALOG_UNIFIED_TEXT [==[finish_ok(out, env)]==] [==[finish_ok(out, env, direct)]==])
 pv_catalog_replace(PV_CATALOG_UNIFIED_TEXT [==[CCNativeResult nr = cc_fetch_psnow_native]==] [==[plus_vita_diagnostic_event("auth.phase",8);
 	CCNativeResult nr = cc_fetch_psnow_native]==])
+# A valid but empty legacy root is not the complete PSNOW catalogue.
+pv_catalog_replace(PV_CATALOG_UNIFIED_TEXT [==[if(nr == CC_NATIVE_OK)
+	{]==] [==[if(nr == CC_NATIVE_OK && apollo && json_object_array_length(apollo)>0)
+	{]==])
 pv_catalog_replace(PV_CATALOG_UNIFIED_TEXT [==[apollo = cc_fetch_apollo_fallback(log, cc, &fallback_complete);]==] [==[plus_vita_diagnostic_event("auth.phase",9);
+		if(apollo)json_object_put(apollo);
 		apollo = cc_fetch_apollo_fallback(log, cc, &fallback_complete);]==])
 pv_catalog_replace(PV_CATALOG_UNIFIED_TEXT [==[// 3. imagic (cache, then network with locale fallback).]==] [==[plus_vita_diagnostic_event("auth.phase",10);
 	// 3. imagic (cache, then network with locale fallback).]==])

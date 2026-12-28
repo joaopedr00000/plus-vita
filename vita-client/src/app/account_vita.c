@@ -71,6 +71,7 @@ static void authorize(PlusVitaAccount *account)
 	if(!result->transport_ok) account->result.status = PLUS_VITA_RESULT_NETWORK_ERROR;
 	else if(!result->authorized) account->result.status = result->credential_rejected
 		? PLUS_VITA_RESULT_REJECTED : PLUS_VITA_RESULT_CATALOGUE_ERROR;
+	else if(result->regional_catalog_complete&&result->session_transport_ok&&result->session_http_status==200) account->result.status = PLUS_VITA_RESULT_OK;
 	else if(!result->session_transport_ok) account->result.status = PLUS_VITA_RESULT_NETWORK_ERROR;
 	else if(!result->session_created) account->result.status = PLUS_VITA_RESULT_CATALOGUE_ERROR;
 	else if(!result->store_transport_ok) account->result.status = PLUS_VITA_RESULT_NETWORK_ERROR;

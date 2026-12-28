@@ -108,13 +108,17 @@ static void *allocate(void *context)
 	#else
 	const bool ps5=false;
 	#endif
+	const bool owned_psnow=!ps5&&job->game.in_library&&!job->game.psnow_entitlement_conflict&&
+		(pv_cloud_enum_equal(job->game.platform,"ps3")||pv_cloud_enum_equal(job->game.platform,"ps4"))&&
+		plus_vita_cloud_identifier_valid(job->game.psnow_owned_entitlement);
 	ChiakiCloudProvisionConfig config={
 		.service_type=ps5 ? "pscloud" : "psnow",
 		.game_identifier=ps5 ? job->game.ps5_stream_id : job->game.id,
 		.game_name="", .npsso=job->credential.value,
 		.store_country=job->store_country,
 		.store_lang=job->store_language,
-		.owned_entitlement_id="", .owned_platform="",
+		.owned_entitlement_id=owned_psnow ? job->game.psnow_owned_entitlement : "",
+		.owned_platform=owned_psnow ? (pv_cloud_enum_equal(job->game.platform,"ps3") ? "ps3" : "ps4") : "",
 		.catalog_is_foreign=false, .skip_account_attr_check=true,
 		.forced_datacenter=job->datacenter[0] ? job->datacenter : "Auto", .prior_datacenters_json="",
 		.game_language=job->language, .resolution=720, .bitrate_kbps=job->bitrate_kbps ? (int)job->bitrate_kbps : 8000,
@@ -131,6 +135,7 @@ static void *allocate(void *context)
 	chiaki_log_init(&log,CHIAKI_LOG_INFO | CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR,
 		plus_vita_diagnostic_chiaki_log,NULL);
 	plus_vita_diagnostic_event("allocation.begin",0);
+	plus_vita_diagnostic_event("allocation.psnow_owned",owned_psnow?1:0);
     plus_vita_diagnostic_event("video.request_kbps",config.bitrate_kbps);
     plus_vita_diagnostic_event("video.request_height",config.resolution);
     if(ps5)plus_vita_diagnostic_event("video.target_fps",60); /* Target, not negotiated FPS. */
